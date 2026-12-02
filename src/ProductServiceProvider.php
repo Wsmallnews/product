@@ -13,6 +13,7 @@ use Livewire\Livewire;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Wsmallnews\Product\Commands\ProductInstallCommand;
+use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Models\Product as ProductModel;
 use Wsmallnews\Product\Models\Spec as SpecModel;
@@ -43,7 +44,7 @@ class ProductServiceProvider extends PackageServiceProvider
         ModuleRegistry::register(new Module(
             id: static::$name,
             namespace: 'Wsmallnews\\Product',
-            plugin: ProductPlugin::class,
+            plugin: null,
         ));
     }
 
@@ -86,7 +87,7 @@ class ProductServiceProvider extends PackageServiceProvider
         if (app()->runningInConsole()) {
             foreach (app(Filesystem::class)->files(__DIR__ . '/../stubs/') as $file) {
                 $this->publishes([
-                    $file->getRealPath() => base_path("stubs/comment/{$file->getFilename()}"),
+                    $file->getRealPath() => base_path("stubs/product/{$file->getFilename()}"),
                 ], 'product-stubs');
             }
         }
@@ -209,6 +210,8 @@ class ProductServiceProvider extends PackageServiceProvider
             'create_sn_products_table',
             'create_sn_product_specs_table',
             'create_sn_product_variants_table',
+            'create_sn_product_extras_table',
+            'create_sn_category_product_table',
         ];
     }
 }

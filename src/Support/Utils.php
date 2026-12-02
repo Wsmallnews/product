@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Wsmallnews\Product\Support;
 
 use Wsmallnews\Product\Exceptions\ProductException;
-use Wsmallnews\Support\Data\ScopeableContext;
-use Wsmallnews\Support\Exceptions\InvalidScopeException;
-use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 /**
  * Utility class for Product package configuration and helpers.
@@ -25,73 +22,6 @@ class Utils
         $config = config('sn-product');
 
         return $name ? (data_get($config, $name) ?? $default) : $config;
-    }
-
-    /**
-     * Get scopeable configuration as ScopeableContext object.
-     *
-     * @param  string|null  $key  实例键（null = main 默认实例）
-     *
-     * @throws ProductException
-     */
-    public static function getScopeableContext(?string $key = null): ScopeableContext
-    {
-        try {
-            return SupportUtils::getScopeFromInstances('sn-product.scopeables', $key);
-        } catch (InvalidScopeException $e) {
-            throw new ProductException('Scopeable configuration error. ' . $e->getMessage());
-        }
-    }
-
-    /**
-     * Get scopeable array.
-     *
-     * @param  string|null  $key  实例键（null = main 默认实例）
-     * @return array{scope_type: string, scope_id: int}
-     *
-     * @throws ProductException
-     */
-    public static function getScopeable(?string $key = null): array
-    {
-        return self::getScopeableContext($key)->toArray();
-    }
-
-    /**
-     * Get scope type.
-     *
-     * @param  string|null  $key  实例键（null = main 默认实例）
-     *
-     * @throws ProductException
-     */
-    public static function getScopeType(?string $key = null): string
-    {
-        return self::getScopeableContext($key)->scopeType;
-    }
-
-    /**
-     * Get scope ID.
-     *
-     * @param  string|null  $key  实例键（null = main 默认实例）
-     *
-     * @throws ProductException
-     */
-    public static function getScopeId(?string $key = null): int
-    {
-        return self::getScopeableContext($key)->scopeId;
-    }
-
-    /**
-     * Get panel register raw config.
-     *
-     * @param  string  $type  Register type (pages or resources)
-     */
-    public static function getPanelRegister(?string $type = 'pages'): mixed
-    {
-        if (blank($type)) {
-            return self::getConfig('panel_register', null);
-        }
-
-        return self::getConfig("panel_register.$type", null);
     }
 
     /**

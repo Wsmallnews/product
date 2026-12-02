@@ -6,17 +6,6 @@ use Wsmallnews\Support\Enums\ContentType;
 
 return [
     /**
-     * Scopeable 实例声明（main 为默认实例，必须存在；差异实例按需在此声明，
-     * 并在 panel_register 条目中以 'scopeable' => '实例键' 显式引用）
-     */
-    'scopeables' => [
-        'main' => [
-            'scope_type' => 'sn-product',
-            'scope_id' => 0,
-        ],
-    ],
-
-    /**
      * Form layout configuration
      *
      * 'layout'  => Which layout to use: 'plain', 'tabs', 'wizard'
@@ -64,25 +53,10 @@ return [
     /**
      * Panel register
      *
-     * product 是基础扩展包：自身不注册后台资源，由消费模块（如 shop）在自己的
-     * panel_register 中注册 ProductResource——资源落消费模块的 scopeable
-     * （module_id 注册即归属，后台创建的产品存消费模块 main 实例 scope）
+     * 本包组件消费 scope：引入必须声明 scopeable（默认 [pluginId, 0]，子 scope 用 scope_suffix）。
      *
-     * global_default 共享默认（非 FQCN 的 string key）会合并到所有条目：
-     *   - navigation_group: 所有页面/资源的默认导航组
-     *
-     * 条目格式：
-     *   - 简单 FQCN：ClassName::class（仅合并共享默认）
-     *   - 键值对：ClassName::class => ['key' => 'value']（合并共享默认 + 自定义覆盖）
-     *   - 配置项键名使用 snake_case（如 navigation_label、navigation_icon）
+     * 资源清单（默认注释，解开即注册；本项目由 shop 原生直构注入，见 AdminPanelProvider）。
      */
-    'panel_register' => [
-        'global_default' => [
-            'navigation_group' => '产品管理',
-        ],
-        'resources' => [],
-        'pages' => [],
-    ],
 
     /**
      * File base directory (only used by filament default upload component (Forms\Components\FileUpload))
