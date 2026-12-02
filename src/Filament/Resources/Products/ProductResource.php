@@ -12,21 +12,16 @@ use Wsmallnews\Product\Filament\Resources\Products\Pages\EditProduct;
 use Wsmallnews\Product\Filament\Resources\Products\Pages\EditProductWizard;
 use Wsmallnews\Product\Filament\Resources\Products\Pages\ListProducts;
 use Wsmallnews\Product\Filament\Resources\Products\Pages\ViewProduct;
-use Wsmallnews\Product\Support\Utils;
 use Wsmallnews\Support\Filament\Concerns\CanBeConfigured;
-use Wsmallnews\Support\Filament\Resources\ResourceConfiguration;
 
 final class ProductResource extends BaseResource
 {
     use CanBeConfigured;
 
-    protected static ?string $configurationClass = ResourceConfiguration::class;
-
     public static function getPages(): array
     {
-        $layout = FormLayout::tryFrom(Utils::getConfig('form_layout.layout', FormLayout::Plain->value));
-
-        return match ($layout) {
+        // 布局是资源类级选择（getPages 不区分注册实例）：本资源跟随 BaseResource::getFormLayout()（默认读配置文件）
+        return match (self::getFormLayout()) {
             FormLayout::Wizard => [
                 'index' => ListProducts::route('/'),
                 'create' => CreateProductWizard::route('/create'),

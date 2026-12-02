@@ -10,14 +10,18 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use UnitEnum;
+use Wsmallnews\Product\Enums\FormLayout;
 use Wsmallnews\Product\Filament\Resources\Products\Schemas\ProductForm;
 use Wsmallnews\Product\Filament\Resources\Products\Tables\ProductTable;
 use Wsmallnews\Product\Support\Utils;
-use Wsmallnews\Support\Filament\Resources\Concerns\Scopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\ScopedQueries;
+use Wsmallnews\Support\Filament\Resources\ResourceConfiguration;
 
 abstract class BaseResource extends Resource
 {
-    use Scopeable;
+    use ScopedQueries;
+
+    protected static ?string $configurationClass = ResourceConfiguration::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedShoppingBag;
 
@@ -54,9 +58,18 @@ abstract class BaseResource extends Resource
         return static::$navigationGroup ?? __('sn-product::product.global_default.navigation_group');
     }
 
+    /**
+     * 表单布局是资源类级的选择：默认读配置文件（全局兜底），
+     * 使用方自建的资源子类可覆盖成别的布局，form() 与子类自建 Pages 的页面类都按它走。
+     */
+    public static function getFormLayout(): FormLayout
+    {
+        return ProductForm::defaultLayout();
+    }
+
     public static function form(Schema $schema): Schema
     {
-        return ProductForm::configure($schema);
+        return ProductForm::configure($schema, static::getFormLayout());
     }
 
     public static function table(Table $table): Table
@@ -66,7 +79,8 @@ abstract class BaseResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return static::applyScopeableToQuery(parent::getEloquentQuery())
+        return static::applyScopeToQuery(parent::getEloquentQuery())
+            ->with(['categories'])
             ->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);

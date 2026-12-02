@@ -2,6 +2,7 @@
 
 namespace Wsmallnews\Product\Filament\Resources\Products\Schemas;
 
+use CodeWithDennis\FilamentSelectTree\SelectTree;
 use Filament\Forms;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Repeater\TableColumn;
@@ -15,6 +16,7 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Component;
 use Wsmallnews\Media\Filament\Forms\FormComponents as MediaFormComponents;
 use Wsmallnews\Media\Filament\Forms\MediaPicker;
@@ -28,26 +30,80 @@ use Wsmallnews\Support\Filament\Forms\FormComponents;
 
 class ProductForm
 {
-    // ========================= 核心方法 =========================
+    // ========================= 布局 =========================
+
+    /**
+     * 配置文件里的默认布局（全局兜底）。资源类经 BaseResource::getFormLayout() 取用，子类可覆盖。
+     */
+    public static function defaultLayout(): FormLayout
+    {
+        return FormLayout::tryFrom(Utils::getConfig('form_layout.layout', FormLayout::Plain->value)) ?? FormLayout::Plain;
+    }
 
     /**
      * 配置 schema
      *
-     * 注意：wizard 布局由 HasWizard trait 处理，这里只处理 tabs 和 plain
+     * wizard 布局由页面的 HasWizard trait 渲染（见 wizardSteps()），这里只处理 tabs 和 plain。
+     *
+     * @param  FormLayout|null  $layout  传入资源类的布局；null 时回落配置文件默认布局
      */
     public static function configure(Schema $schema, ?FormLayout $layout = null): Schema
     {
-        $layout = $layout ?? FormLayout::tryFrom(Utils::getConfig('form_layout.layout', FormLayout::Plain->value));
-
-        return match ($layout) {
-            // wizard 由页面的 HasWizard trait 处理，这里返回原始字段
+        return match ($layout ?? static::defaultLayout()) {
             FormLayout::Wizard => $schema->components(static::allFields()),
             FormLayout::Tabs => $schema->components([static::tabsComponent()]),
             default => $schema->components([static::plainLayout()]),
         };
     }
 
-    // ========================= 布局方法 =========================
+    /**
+     * 表单区块（唯一来源）：三种布局都从这里取，字段分组只改这一处。
+     *
+     * group 对应 groups() 的键，决定区块归哪个标签页 / 向导步骤。
+     *
+     * @return list<array{group: string, component: Section}>
+     */
+    public static function sections(): array
+    {
+        return [
+            ['group' => 'base', 'component' => Section::make(__('sn-product::product.product_form.section_base'))->schema(static::baseInfoFields())->columns(2)],
+            ['group' => 'base', 'component' => Section::make(__('sn-product::product.product_form.section_gallery'))->schema(static::galleryInfoFields())->columns(2)],
+            ['group' => 'base', 'component' => Section::make(__('sn-product::product.product_form.section_scheduled'))->schema([ScheduledTask::scheduleRepeater('sn_product')])->columns(1)],
+
+            ['group' => 'stock', 'component' => Section::make(__('sn-product::product.product_form.section_stock_info'))->schema(static::stockInfoFields())->columns(2)],
+            ['group' => 'stock', 'component' => Section::make(__('sn-product::product.product_form.section_spec'))->schema(static::specInfoFields())],
+            ['group' => 'stock', 'component' => Section::make(__('sn-product::product.product_form.extras_section'))->schema(static::extraInfoFields())->columns(2)],
+
+            ['group' => 'detail', 'component' => Section::make(__('sn-product::product.product_form.section_params'))->schema(static::paramsInfoFields())],
+            ['group' => 'detail', 'component' => Section::make(__('sn-product::product.product_form.section_detail'))->schema(static::detailInfoFields())],
+        ];
+    }
+
+    /**
+     * 标签页 / 向导步骤的分组定义：键 → [标题, 图标]。
+     *
+     * @return array<string, array{0: string, 1: Heroicon}>
+     */
+    protected static function groups(): array
+    {
+        return [
+            'base' => [__('sn-product::product.product_form.section_base'), Heroicon::OutlinedDocumentText],
+            'stock' => [__('sn-product::product.product_form.group_stock'), Heroicon::OutlinedTag],
+            'detail' => [__('sn-product::product.product_form.section_detail'), Heroicon::OutlinedClipboardDocumentList],
+        ];
+    }
+
+    /**
+     * @return list<Section>
+     */
+    protected static function sectionComponents(string $group): array
+    {
+        return collect(static::sections())
+            ->where('group', $group)
+            ->pluck('component')
+            ->values()
+            ->all();
+    }
 
     /**
      * Tabs 组件
@@ -55,31 +111,14 @@ class ProductForm
     public static function tabsComponent(): Tabs
     {
         $tabs = Tabs::make('product_form')
-            ->tabs([
-                Tab::make('基础信息')
-                    ->icon(Heroicon::OutlinedDocumentText)
-                    ->schema([
-                        Section::make()->schema(static::baseInfoFields())->columns(2),
-                        Section::make('产品图集')->schema(static::galleryInfoFields())->columns(2),
-                        Section::make('定时任务')->schema([ScheduledTask::scheduleRepeater('sn_product')])->columns(1),
-                    ]),
-                Tab::make('规格库存')
-                    ->icon(Heroicon::OutlinedTag)
-                    ->schema([
-                        Section::make('库存信息')->schema(static::stockInfoFields())->columns(2),
-                        Section::make('规格信息')->schema(static::specInfoFields()),
-                        Section::make(__('sn-product::product.product_form.extras_section'))->schema(static::extraInfoFields())->columns(2),
-                    ]),
-                Tab::make('产品详情')
-                    ->icon(Heroicon::OutlinedClipboardDocumentList)
-                    ->schema([
-                        Section::make('参数信息')->schema(static::paramsInfoFields()),
-                        Section::make('产品详情')->schema(static::detailInfoFields()),
-                    ]),
-            ])
+            ->tabs(collect(static::groups())
+                ->map(fn (array $group, string $key): Tab => Tab::make($group[0])
+                    ->icon($group[1])
+                    ->schema(static::sectionComponents($key)))
+                ->values()
+                ->all())
             ->columnSpanFull();
 
-        // 应用配置
         if (Utils::getConfig('form_layout.tabs.scrollable', false)) {
             $tabs->scrollable();
         }
@@ -88,7 +127,7 @@ class ProductForm
             $tabs->vertical();
         }
 
-        $activeTab = Utils::getConfig('form_layout.tabs.active_tab', 1);
+        $activeTab = (int) Utils::getConfig('form_layout.tabs.active_tab', 1);
         if ($activeTab > 1) {
             $tabs->activeTab($activeTab);
         }
@@ -102,30 +141,19 @@ class ProductForm
     }
 
     /**
-     * Plain 布局（Section 包裹）
+     * Plain 布局（Section 依次铺开）
      */
     public static function plainLayout(): Grid
     {
         return Grid::make(2)
             ->schema([
                 Group::make()
-                    ->schema([
-                        Section::make('基础信息')->schema(static::baseInfoFields())->columns(2),
-                        Section::make('产品图集')->schema(static::galleryInfoFields())->columns(2),
-                        Section::make('定时任务')->schema([ScheduledTask::scheduleRepeater('sn_product')])->columns(1),
-                        Section::make('库存信息')->schema(static::stockInfoFields())->columns(2),
-                        Section::make('规格信息')->schema(static::specInfoFields()),
-                        Section::make(__('sn-product::product.product_form.extras_section'))->schema(static::extraInfoFields())->columns(2),
-                        Section::make('参数信息')->schema(static::paramsInfoFields()),
-                        Section::make('产品详情')->schema(static::detailInfoFields()),
-                    ])
+                    ->schema(static::allFields())
                     ->columnSpan(2),
             ])
             ->columns(2)
             ->columnSpanFull();
     }
-
-    // ========================= Wizard 步骤 =========================
 
     /**
      * Wizard 步骤（供 HasWizard trait 使用）
@@ -134,50 +162,23 @@ class ProductForm
      */
     public static function wizardSteps(): array
     {
-        return [
-            Wizard\Step::make('基础信息')
-                ->icon(Heroicon::OutlinedDocumentText)
+        return collect(static::groups())
+            ->map(fn (array $group, string $key): Wizard\Step => Wizard\Step::make($group[0])
+                ->icon($group[1])
                 ->completedIcon(Heroicon::HandThumbUp)
-                ->schema([
-                    Section::make('基础信息')->schema(static::baseInfoFields())->columns(2),
-                    Section::make('产品图集')->schema(static::galleryInfoFields())->columns(2),
-                    Section::make('定时任务')->schema([ScheduledTask::scheduleRepeater('sn_product')])->columns(1),
-                ]),
-            Wizard\Step::make('规格库存')
-                ->icon(Heroicon::OutlinedTag)
-                ->completedIcon(Heroicon::HandThumbUp)
-                ->schema([
-                    Section::make('库存信息')->schema(static::stockInfoFields())->columns(2),
-                    Section::make('规格信息')->schema(static::specInfoFields()),
-                    Section::make(__('sn-product::product.product_form.extras_section'))->schema(static::extraInfoFields())->columns(2),
-                ]),
-            Wizard\Step::make('产品详情')
-                ->icon(Heroicon::OutlinedClipboardDocumentList)
-                ->completedIcon(Heroicon::HandThumbUp)
-                ->schema([
-                    Section::make('参数信息')->schema(static::paramsInfoFields()),
-                    Section::make('产品详情')->schema(static::detailInfoFields()),
-                ]),
-        ];
+                ->schema(static::sectionComponents($key)))
+            ->values()
+            ->all();
     }
 
-    // ========================= 所有字段（wizard 使用） =========================
-
     /**
-     * 所有字段组合（wizard 布局时使用）
+     * 全部区块依次铺开
+     *
+     * @return list<Section>
      */
     public static function allFields(): array
     {
-        return [
-            Section::make('基础信息')->schema(static::baseInfoFields())->columns(2),
-            Section::make('产品图集')->schema(static::galleryInfoFields())->columns(2),
-            Section::make('定时任务')->schema([ScheduledTask::scheduleRepeater('sn_product')])->columns(1),
-            Section::make('库存信息')->schema(static::stockInfoFields())->columns(2),
-            Section::make('规格信息')->schema(static::specInfoFields()),
-            Section::make(__('sn-product::product.product_form.extras_section'))->schema(static::extraInfoFields())->columns(2),
-            Section::make('参数信息')->schema(static::paramsInfoFields()),
-            Section::make('产品详情')->schema(static::detailInfoFields()),
-        ];
+        return collect(static::sections())->pluck('component')->values()->all();
     }
 
     // ========================= 字段组合方法 =========================
@@ -190,6 +191,7 @@ class ProductForm
         return [
             static::titleField()->columnSpan(2),
             static::subtitleField()->columnSpan(2),
+            static::categoriesField()->columnSpanFull(),
             static::statusField()->columnSpan(2),
             static::orderField()->columnSpan(2),
         ];
@@ -264,7 +266,9 @@ class ProductForm
                     // 组选择：同组已在其他行选过则禁选
                     Forms\Components\Select::make('group_id')
                         ->label(__('sn-product::product.product_form.extra_group'))
-                        ->options(fn (Component $livewire) => static::extraGroupOptions($livewire))
+                        ->options(fn (Component $livewire): array => static::extraGroupOptions($livewire))
+                        // A group may be offline after being mounted: keep its label readable.
+                        ->getOptionLabelUsing(fn (Component $livewire, $value): ?string => static::extraQuery($livewire, withTrashed: true)->whereKey($value)->value('name'))
                         ->searchable()
                         ->required()
                         ->live()
@@ -277,10 +281,16 @@ class ProductForm
                         ->schema([
                             Forms\Components\Select::make('extra_id')
                                 ->label(__('sn-product::product.product_form.extra_option'))
-                                ->options(function (Get $get) {
+                                ->options(function (Get $get, Component $livewire) {
                                     $groupId = (int) $get('../../group_id');
 
-                                    return $groupId > 0 ? static::extraOptionsOfGroup($groupId) : [];
+                                    return $groupId > 0 ? static::extraOptionsOfGroup($livewire, $groupId) : [];
+                                })
+                                // An option may be offline after being mounted: keep its label readable.
+                                ->getOptionLabelUsing(function (Component $livewire, $value): ?string {
+                                    $extra = static::extraQuery($livewire, withTrashed: true)->whereKey($value)->first();
+
+                                    return $extra ? $extra->name . '（' . sn_money()->decimal($extra->price) . '）' : null;
                                 })
                                 ->searchable()
                                 ->required()
@@ -339,16 +349,28 @@ class ProductForm
     }
 
     /**
-     * 附加项库组（仅上架，scope 隔离；组选择器数据源）。
+     * 附加项库查询：限定在「附加项」关联分区（getRelatedScopeable('extras')，
+     * 分区随资源注册走，product 包不假设附加项注册在哪）。
      */
-    protected static function extraGroupOptions(Component $livewire): array
+    protected static function extraQuery(Component $livewire, bool $withTrashed = false): Builder
     {
         $extraModel = Utils::getExtraModel();
 
         return $extraModel::query()
+            ->when($withTrashed, fn (Builder $query): Builder => $query->withTrashed())
+            ->forScopeable($livewire::getRelatedScopeable('extras'));
+    }
+
+    /**
+     * 附加项库组（仅上架，scope 隔离；组选择器数据源）。
+     *
+     * @return array<int, string>
+     */
+    protected static function extraGroupOptions(Component $livewire): array
+    {
+        return static::extraQuery($livewire)
             ->where('parent_id', 0)
             ->where('status', ExtraStatus::Up)
-            ->where($livewire::getScopeable())
             ->orderBy('order_column')->orderBy('id')
             ->pluck('name', 'id')
             ->all();
@@ -356,11 +378,12 @@ class ProductForm
 
     /**
      * 指定组的选项（仅上架；含价格展示；组内选项选择器数据源）。
+     *
+     * @return array<int, string>
      */
-    protected static function extraOptionsOfGroup(int $groupId): array
+    protected static function extraOptionsOfGroup(Component $livewire, int $groupId): array
     {
-        $extraModel = Utils::getExtraModel();
-        $group = $extraModel::query()->find($groupId);
+        $group = static::extraQuery($livewire)->find($groupId);
 
         if (! $group) {
             return [];
@@ -410,6 +433,30 @@ class ProductForm
         return Forms\Components\TextInput::make('subtitle')
             ->label('产品副标题')
             ->placeholder('请输入产品副标题');
+    }
+
+    /**
+     * 商品分类（多对多）：分类树由 ProductBundle 内的 CategoryPage 承载，与商品同分区，
+     * 经 getRelatedScopeable('categories') 取数；使用方排除分类页时关联改道到它自己的分区。
+     */
+    public static function categoriesField(): SelectTree
+    {
+        return SelectTree::make('categories')
+            ->label(__('sn-product::product.product_form.categories'))
+            ->relationship(
+                relationship: 'categories',
+                titleAttribute: 'name',
+                parentAttribute: 'parent_id',
+                modifyQueryUsing: fn (Builder $query, Component $livewire): Builder => $query
+                    ->forScopeable($livewire::getRelatedScopeable('categories')),
+                modifyChildQueryUsing: fn (Builder $query, Component $livewire): Builder => $query
+                    ->forScopeable($livewire::getRelatedScopeable('categories')),
+            )
+            ->searchable()
+            ->enableBranchNode()
+            ->withCount()
+            ->placeholder(__('sn-product::product.product_form.categories_placeholder'))
+            ->emptyLabel(__('sn-product::product.product_form.categories_empty'));
     }
 
     /**

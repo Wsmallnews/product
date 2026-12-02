@@ -10,11 +10,11 @@ use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Filament\Resources\Products\ProductResource;
 use Wsmallnews\Product\Support\ExtraItemService;
 use Wsmallnews\Product\Support\ProductSpecService;
-use Wsmallnews\Support\Filament\Resources\Concerns\Pages\Scopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
 
 class EditProduct extends EditRecord
 {
-    use Scopeable;
+    use ForwardsResourceScope;
 
     protected static string $resource = ProductResource::class;
 
