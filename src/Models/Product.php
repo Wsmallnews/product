@@ -17,8 +17,7 @@ use Wsmallnews\Category\Support\Utils as CategoryUtils;
 use Wsmallnews\Media\Casts\MediaCast;
 use Wsmallnews\Media\Casts\MediaCollectionCast;
 use Wsmallnews\Media\Support\MediaValue;
-use Wsmallnews\Preference\Models\Concerns\Preferenceable;
-use Wsmallnews\Preference\Models\Concerns\Preferenceable\Viewable;
+use Wsmallnews\Preference\Models\Concerns\HasPreferences;
 use Wsmallnews\Product\Database\Factories\ProductFactory;
 use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\ProductStatus;
@@ -34,9 +33,8 @@ class Product extends SupportModel implements HasSnSubject
 {
     use HasActivityLog;
     use HasFactory;
-    use Preferenceable;
+    use HasPreferences;
     use SoftDeletes;
-    use Viewable;
 
     protected $table = 'sn_products';
 
@@ -67,6 +65,14 @@ class Product extends SupportModel implements HasSnSubject
     public function scopeUp($query)
     {
         return $query->where('status', ProductStatus::Up);
+    }
+
+    /**
+     * 可购买态（详情直达 / 下单取数口径：上架 + 隐藏均可买）。
+     */
+    public function scopePurchasable($query)
+    {
+        return $query->whereIn('status', [ProductStatus::Up, ProductStatus::Hidden]);
     }
 
     protected static function newFactory()

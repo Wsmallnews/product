@@ -16,7 +16,7 @@ return new class extends Migration
             $table->comment('产品附加项库（加料/增值服务）');
             $table->engine = 'InnoDB';
             $table->id();
-            $table->string('scope_type', 20)->nullable()->comment('作用域类型');
+            $table->string('scope_type', 60)->nullable()->comment('作用域类型');
             $table->unsignedBigInteger('scope_id')->default(0)->comment('作用域 ID');
             $table->unsignedBigInteger('parent_id')->default(0)->comment('所属组（0 = 组行）');
             $table->string('name', 60)->comment('名称');

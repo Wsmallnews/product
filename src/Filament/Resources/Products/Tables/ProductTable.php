@@ -35,6 +35,7 @@ class ProductTable
             ->columns([
                 static::IDColumn(),
                 static::productInfoColumn(),
+                static::categoriesColumn(),
                 // static::originalPriceColumn(),
                 // static::priceColumn(),
                 // static::viewNumColumn(),
@@ -61,8 +62,8 @@ class ProductTable
                     DeleteAction::make(),
                     ForceDeleteAction::make()
                         ->before(function (Model $record) {
-                            // 强制删除时，先删除关联的分类
-                            $record->categories()->delete();
+                            // 强制删除时，先解除关联的分类（只解绑，不删分类本身）
+                            $record->categories()->detach();
                         }),
                     RestoreAction::make(),
                 ]),
@@ -72,10 +73,10 @@ class ProductTable
                     DeleteBulkAction::make(),
                     ForceDeleteBulkAction::make()
                         ->before(function (Collection $records) {
-                            // $records->each(function ($record) {
-                            //     // 强制删除时，先删除关联的分类
-                            //     $record->categories()->delete();
-                            // });
+                            // 强制删除时，先解除关联的分类（只解绑，不删分类本身）
+                            $records->each(function (Model $record): void {
+                                $record->categories()->detach();
+                            });
                         }),
                     RestoreBulkAction::make(),
                 ]),
@@ -103,7 +104,20 @@ class ProductTable
             'title',
             '产品信息',
             fn ($record) => $record,
-        )->searchable(['title', 'description']);
+        )->searchable(['title', 'subtitle']);
+    }
+
+    /**
+     * 商品分类（多对多，分类树在关联分区；关联随列表查询预加载）。
+     */
+    protected static function categoriesColumn(): Tables\Columns\TextColumn
+    {
+        return Tables\Columns\TextColumn::make('categories.name')
+            ->label(__('sn-product::product.product_resource.table.categories'))
+            ->badge()
+            ->listWithLineBreaks()
+            ->placeholder('-')
+            ->toggleable();
     }
 
     // protected static function originalPriceColumn(): Tables\Columns\TextColumn

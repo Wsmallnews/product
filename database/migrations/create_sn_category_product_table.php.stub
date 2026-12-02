@@ -1,0 +1,34 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        // 商品 ↔ 分类 多对多（分类树由消费方站点注册，商品只落关联）
+        Schema::create('sn_category_product', function (Blueprint $table) {
+            $table->comment('商品分类关联');
+            $table->engine = 'InnoDB';
+            $table->unsignedBigInteger('category_id')->comment('分类（sn_categories）');
+            $table->unsignedBigInteger('product_id')->comment('商品（sn_products）');
+            $table->primary(['category_id', 'product_id']);
+
+            $table->foreign('category_id')->references('id')->on('sn_categories')->cascadeOnDelete();
+            $table->foreign('product_id')->references('id')->on('sn_products')->cascadeOnDelete();
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('sn_category_product');
+    }
+};
