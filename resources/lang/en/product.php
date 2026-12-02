@@ -40,6 +40,7 @@ return [
             'search_placeholder' => 'Search product titles',
             'created_at' => 'Created At',
             'updated_at' => 'Updated At',
+            'categories' => 'Categories',
         ],
         'filter' => [
             'status' => 'Status',
@@ -54,6 +55,11 @@ return [
         'model_label' => 'Extra',
         'plural_model_label' => 'Extras',
         'navigation_label' => 'Extras Library',
+    ],
+
+    'category_page' => [
+        'title' => 'Product Categories',
+        'navigation_label' => 'Product Categories',
     ],
 
     'extra_form' => [
@@ -88,11 +94,23 @@ return [
         'children_count' => 'Options',
         'status' => 'Status',
         'order_column' => 'Sort Order',
+        'created_at' => 'Created At',
         'updated_at' => 'Updated At',
         'search_placeholder' => 'Search extra names',
     ],
 
     'product_form' => [
+        'section_base' => 'Basics',
+        'section_gallery' => 'Product Images',
+        'section_scheduled' => 'Scheduled Tasks',
+        'section_stock_info' => 'Stock',
+        'section_spec' => 'Specifications',
+        'section_params' => 'Parameters',
+        'section_detail' => 'Product Details',
+        'group_stock' => 'Specifications & Stock',
+        'categories' => 'Categories',
+        'categories_placeholder' => 'Select categories',
+        'categories_empty' => 'No categories yet. Add some under Product Categories first.',
         'extras_section' => 'Extras',
         'extra_option' => 'Extra Option',
         'extra_group' => 'Extra Group',
@@ -105,6 +123,38 @@ return [
         'extra_add_option' => 'Add Option',
         'extra_option_count' => ':count option(s)',
         'extra_options' => 'Options',
+    ],
+
+    'spec_form' => [
+        'spec_type' => 'Spec Type',
+        'single_fieldset' => 'Specifications',
+        'specs_label' => 'Specs',
+        'main_specs_label' => 'Main Spec',
+        'main_specs_hint' => 'Attributes set on a main spec value apply to every combination containing it',
+        'extra_specs_label' => 'Additional Specs',
+        'add_spec' => 'Add Spec',
+        'set_main_spec' => 'Set Main Spec',
+        'add_extra_spec' => 'Add Additional Spec',
+        'spec_name' => 'Spec Name',
+        'spec_name_placeholder' => 'e.g. Color, Size',
+        'spec_values' => 'Spec Values',
+        'spec_value_placeholder' => 'e.g. Red',
+        'spec_value_count' => ':count value(s)',
+        'add_spec_value' => 'Add Spec Value',
+        'variants' => 'Combinations',
+        'variants_hint' => 'Combinations are generated from the specs above',
+        'variants_main_hint' => 'Combination attributes are set on the main spec values and cannot be edited here',
+        'convert_num_helper' => '1 :unit = ? base unit',
+        'columns' => [
+            'name' => 'Name',
+            'image' => 'Image',
+            'price' => 'Price',
+            'stock' => 'Stock',
+            'product_sn' => 'SKU',
+            'weight' => 'Weight (KG)',
+            'stock_convert_num' => 'Conversion Ratio',
+            'spec' => 'Spec',
+        ],
     ],
 
     'components' => [

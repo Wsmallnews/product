@@ -40,6 +40,7 @@ return [
             'search_placeholder' => '搜索产品标题',
             'created_at' => '创建时间',
             'updated_at' => '更新时间',
+            'categories' => '商品分类',
         ],
         'filter' => [
             'status' => '状态',
@@ -54,6 +55,11 @@ return [
         'model_label' => '附加项',
         'plural_model_label' => '附加项库',
         'navigation_label' => '附加项库',
+    ],
+
+    'category_page' => [
+        'title' => '商品分类',
+        'navigation_label' => '商品分类',
     ],
 
     'extra_form' => [
@@ -88,11 +94,23 @@ return [
         'children_count' => '选项数',
         'status' => '状态',
         'order_column' => '排序',
+        'created_at' => '创建时间',
         'updated_at' => '更新时间',
         'search_placeholder' => '搜索附加项名称',
     ],
 
     'product_form' => [
+        'section_base' => '基础信息',
+        'section_gallery' => '产品图集',
+        'section_scheduled' => '定时任务',
+        'section_stock_info' => '库存信息',
+        'section_spec' => '规格信息',
+        'section_params' => '参数信息',
+        'section_detail' => '产品详情',
+        'group_stock' => '规格库存',
+        'categories' => '商品分类',
+        'categories_placeholder' => '请选择商品分类',
+        'categories_empty' => '暂无可选分类，请先在「商品分类」中维护',
         'extras_section' => '附加项',
         'extra_option' => '附加项选项',
         'extra_group' => '所属附加项',
@@ -105,6 +123,38 @@ return [
         'extra_add_option' => '添加选项',
         'extra_option_count' => ':count 个选项',
         'extra_options' => '组内选项',
+    ],
+
+    'spec_form' => [
+        'spec_type' => '规格类型',
+        'single_fieldset' => '规格信息',
+        'specs_label' => '规格项',
+        'main_specs_label' => '主规格项',
+        'main_specs_hint' => '主规格的规格值上设置的属性，将应用到所有含该规格值的组合',
+        'extra_specs_label' => '附加规格项',
+        'add_spec' => '添加规格项',
+        'set_main_spec' => '设置主规格',
+        'add_extra_spec' => '添加附加规格项',
+        'spec_name' => '规格名',
+        'spec_name_placeholder' => '如：颜色、尺码',
+        'spec_values' => '规格值',
+        'spec_value_placeholder' => '如：红色',
+        'spec_value_count' => ':count 个规格值',
+        'add_spec_value' => '添加规格值',
+        'variants' => '规格组合',
+        'variants_hint' => '规格组合由上方规格项自动生成',
+        'variants_main_hint' => '组合属性由主规格的规格值统一设置，此处不可修改',
+        'convert_num_helper' => '1 该单位 = ? :unit',
+        'columns' => [
+            'name' => '名称',
+            'image' => '图片',
+            'price' => '价格',
+            'stock' => '库存',
+            'product_sn' => '货号',
+            'weight' => '重量(KG)',
+            'stock_convert_num' => '换算比例',
+            'spec' => '规格',
+        ],
     ],
 
     'components' => [

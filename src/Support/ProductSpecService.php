@@ -2,6 +2,7 @@
 
 namespace Wsmallnews\Product\Support;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Wsmallnews\Product\Enums\ProductSpecType;
@@ -11,15 +12,19 @@ use Wsmallnews\Product\Models\Product;
 /**
  * 产品规格 / 变体读写服务。
  *
- * 表单 state 契约（与 ProductSpecForm 对应）：
+ * 表单 state 契约（与 ProductSpecForm / SpecMatrix 对应）：
  * - specs: [uuid => ['id' => int|null, 'name' => '颜色', 'children' => [uuid => ['id' => int|null, 'name' => '红', 'image' => ..., ...variant 属性（主多规格的主规格值）]]]]
  * - extra_specs: 附加规格项（仅主多规格，结构与 specs 相同但规格值不带属性）
- * - variants: [uuid => ['id' => int|null, 'spec_names' => ['红', 'M'], 'spec_ids' => [1, 2], 'product_spec_text' => '红,M', ...variant 属性]]
+ * - variants: [uuid => ['id' => int|null, 'spec_ids' => [1, 2], 'spec_names' => ['红', 'M'], 'product_spec_text' => '红,M', ...variant 属性]]
  * - variant: 单规格平铺字段（variant.price / stock / product_sn / weight）
  *
  * 保存采用按数据库 id 的 diff 同步（规则见 tasks/产品模块/规格逻辑优化.md）：
  * 编辑时表单 state 携带记录 id，改名 / 重排 / 改属性均原地更新以保留记录；
  * 仅删除的记录与维度变化后的变体组合会被删除重建。
+ *
+ * 规格值与组合的对账一律按规格值记录 id（创建态无 id 时按「所在规格组 + 组内名称」
+ * 对位，分组规则与 SpecMatrix::groups 一致），不按名称全局索引 —— 不同规格组
+ * 允许出现同名规格值。
  */
 class ProductSpecService
 {
@@ -33,23 +38,19 @@ class ProductSpecService
      *
      * 匹配规则：
      * - 规格项 / 规格值：state 携带 id 且库中存在 → 原地 UPDATE；无 id → 新增；库中缺失 → 删除
-     * - 变体：以其包含的全部子规格 id 集合为指纹匹配；命中 UPDATE，未命中新建，失配删除
-     * - 主多规格：组合属性以主规格（specs 第一项）规格值上的设置为准
+     * - 变体：以其包含的全部规格值 id 集合为指纹匹配；命中 UPDATE，未命中新建，失配删除
+     * - 主多规格：组合属性以主规格（第一组）规格值上的设置为准
      *
      * @param  array<string, mixed>  $data  表单 state（含规格相关键）
      */
     public static function save(Product $product, array $data): void
     {
-        $specType = $product->spec_type instanceof ProductSpecType
-            ? $product->spec_type
-            : ProductSpecType::from($product->spec_type);
+        $specType = static::typeOf($product);
 
         DB::transaction(function () use ($product, $data, $specType): void {
-            $nameToChild = [];
-            $mainAttributes = [];
+            $synced = static::diffSyncSpecs($product, $data, $specType);
 
-            static::diffSyncSpecs($product, $data, $specType, $nameToChild, $mainAttributes);
-            static::diffSyncVariants($product, $data, $specType, $nameToChild, $mainAttributes);
+            static::diffSyncVariants($product, $data, $specType, $synced);
 
             // 同步主表价格 = 最低变体价格（MoneyCast 接收元，内部转分）
             $minPrice = (int) $product->variants()->min('price');
@@ -61,16 +62,22 @@ class ProductSpecService
      * 规格树 diff：按 id 三路匹配（更新 / 新增 / 删除）。
      *
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $nameToChild  输出：规格值名称 => 子规格模型（供变体解析）
-     * @param  array<string, mixed>  $mainAttributes  输出：主规格值名称 => 规格值 state（主多规格的属性源）
+     * @return array{groups: array<int, array<string, Model>>, childById: array<int, Model>, mainAttributes: array<int, array<string, mixed>>}
+     *                                                                                                                                         groups：规格组序号 => [规格值名称 => 子规格模型]（仅含有效规格组，顺序与组合的规格列一致）；
+     *                                                                                                                                         childById：规格值记录 id => 子规格模型；
+     *                                                                                                                                         mainAttributes：主规格值 id => 规格值 state（主多规格的属性源）
      */
-    protected static function diffSyncSpecs(Product $product, array $data, ProductSpecType $specType, array &$nameToChild, array &$mainAttributes): void
+    protected static function diffSyncSpecs(Product $product, array $data, ProductSpecType $specType): array
     {
         $specModel = Utils::getSpecModel();
-        $isMainMultiple = $specType === ProductSpecType::MainMultiple;
 
-        // 目标态：specs + extra_specs 合并（主多规格时主规格在前）
-        $allSpecs = array_merge((array) ($data['specs'] ?? []), (array) ($data['extra_specs'] ?? []));
+        // 目标态：specs + extra_specs 合并（主多规格时主规格在前）；
+        // 重排为连续下标，规格组下标才能对回所属规格项
+        $allSpecs = array_values(array_merge((array) ($data['specs'] ?? []), (array) ($data['extra_specs'] ?? [])));
+
+        // 有效规格组（组内同名规格值只保留第一个），key 为所属规格项的下标
+        $validGroups = SpecMatrix::groups($allSpecs);
+        $mainGroupIndex = array_key_first($validGroups);
 
         $existingParents = $specModel::query()
             ->where('product_id', $product->id)
@@ -86,13 +93,20 @@ class ProductSpecService
 
         $keptParentIds = [];
         $keptChildIds = [];
+        // 本次保存已被占用的记录 id：同一条 state id 出现多次（如 repeater 克隆出的项）时，
+        // 后出现的按新增处理，避免两条记录指向同一行
+        $claimedParentIds = [];
+        $claimedChildIds = [];
+
+        $groups = [];
+        $childById = [];
+        $mainAttributes = [];
 
         // 使用独立计数器：specs state 的 key 为 repeater uuid（字符串），
-        // 不能作为 order_column / 主规格（第一项）判定依据
-        $specIndex = 0;
+        // 不能作为 order_column / 主规格判定依据
+        foreach ($allSpecs as $specIndex => $specItem) {
+            $name = $specType->lockedSpecName() ?? ($specItem['name'] ?? null);
 
-        foreach ($allSpecs as $specItem) {
-            $name = $specType === ProductSpecType::Unit ? $specModel::UNIT_NAME : ($specItem['name'] ?? null);
             if (blank($name)) {
                 continue;
             }
@@ -104,9 +118,10 @@ class ProductSpecService
 
             $specId = (int) ($specItem['id'] ?? 0);
 
-            if ($specId > 0 && $existingParents->has($specId)) {
+            if ($specId > 0 && $existingParents->has($specId) && ! in_array($specId, $claimedParentIds, true)) {
                 $spec = $existingParents[$specId];
                 $spec->update($attributes);
+                $claimedParentIds[] = $specId;
             } else {
                 $spec = $specModel::create($attributes + [
                     'product_id' => $product->id,
@@ -116,13 +131,7 @@ class ProductSpecService
 
             $keptParentIds[] = $spec->id;
 
-            $childOrder = 0;
-
-            foreach (($specItem['children'] ?? []) as $child) {
-                if (blank($child['name'] ?? null)) {
-                    continue;
-                }
-
+            foreach ($validGroups[$specIndex] ?? [] as $childOrder => $child) {
                 $childAttributes = [
                     'name' => trim((string) $child['name']),
                     'image' => static::normalizeImage($child['image'] ?? null),
@@ -131,9 +140,10 @@ class ProductSpecService
 
                 $childId = (int) ($child['id'] ?? 0);
 
-                if ($childId > 0 && $existingChildren->has($childId)) {
+                if ($childId > 0 && $existingChildren->has($childId) && ! in_array($childId, $claimedChildIds, true)) {
                     $childModel = $existingChildren[$childId];
                     $childModel->update($childAttributes);
+                    $claimedChildIds[] = $childId;
                 } else {
                     $childModel = $specModel::create($childAttributes + [
                         'product_id' => $product->id,
@@ -142,39 +152,40 @@ class ProductSpecService
                 }
 
                 $keptChildIds[] = $childModel->id;
-                $nameToChild[$childModel->name] = $childModel;
+                $groups[$specIndex][$childModel->name] = $childModel;
+                $childById[$childModel->id] = $childModel;
 
-                // 主多规格：主规格（第一项）的规格值携带组合属性
-                if ($isMainMultiple && $specIndex === 0) {
-                    $mainAttributes[$childModel->name] = $child;
+                // 主多规格：主规格（第一组）的规格值携带组合属性
+                if ($specType->mainValuesCarryAttributes() && $specIndex === $mainGroupIndex) {
+                    $mainAttributes[$childModel->id] = $child;
                 }
-
-                $childOrder++;
             }
-
-            $specIndex++;
         }
 
         // 库中消失的记录删除（其关联的变体由 diffSyncVariants 按指纹失配删除）
         $existingChildren->keys()->diff($keptChildIds)->each(fn ($id) => $existingChildren[$id]->delete());
         $existingParents->keys()->diff($keptParentIds)->each(fn ($id) => $existingParents[$id]->delete());
+
+        return [
+            'groups' => array_values($groups),
+            'childById' => $childById,
+            'mainAttributes' => $mainAttributes,
+        ];
     }
 
     /**
-     * 变体 diff：以「子规格 id 集合」为指纹匹配（更新 / 新建 / 删除）。
+     * 变体 diff：以「规格值 id 集合」为指纹匹配（更新 / 新建 / 删除）。
      *
      * @param  array<string, mixed>  $data
-     * @param  array<string, mixed>  $nameToChild  规格值名称 => 子规格模型
-     * @param  array<string, mixed>  $mainAttributes  主规格值名称 => 规格值 state（主多规格）
+     * @param  array{groups: array<int, array<string, Model>>, childById: array<int, Model>, mainAttributes: array<int, array<string, mixed>>}  $synced
      */
-    protected static function diffSyncVariants(Product $product, array $data, ProductSpecType $specType, array $nameToChild, array $mainAttributes): void
+    protected static function diffSyncVariants(Product $product, array $data, ProductSpecType $specType, array $synced): void
     {
         $variantModel = Utils::getVariantModel();
-        $isMainMultiple = $specType === ProductSpecType::MainMultiple;
 
         if ($specType === ProductSpecType::Single) {
             // 单规格：唯一变体原地更新，不删除重建
-            $flat = $data['variant'] ?? [];
+            $flat = (array) ($data['variant'] ?? []);
 
             $attributes = [
                 'product_spec_text' => null,
@@ -210,38 +221,51 @@ class ProductSpecService
             return;
         }
 
-        // 库中变体按「子规格 id 排序集合」建立指纹索引
+        $groups = $synced['groups'];
+        $childById = $synced['childById'];
+        $mainAttributes = $synced['mainAttributes'];
+        $usesStockConvert = $specType->usesStockConvert();
+
+        // 库中变体按「规格值 id 排序集合」建立指纹索引
         $existingVariants = $product->variants()->with('specs')->get()
             ->keyBy(fn ($variant): string => $variant->specs->pluck('id')->sort()->values()->implode('|'));
 
         $handled = [];
         $order = 0;
 
-        foreach ($data['variants'] ?? [] as $item) {
+        foreach ((array) ($data['variants'] ?? []) as $item) {
             $names = array_values(array_filter(array_map('trim', (array) ($item['spec_names'] ?? []))));
+
             if (empty($names)) {
                 continue;
             }
 
-            $childModels = [];
-            foreach ($names as $name) {
-                if (! isset($nameToChild[$name])) {
+            // 组合的第 N 个规格值属于第 N 个有效规格组：优先按 state 携带的规格值 id 对回
+            // 刚保存的记录（id 不随改名 / 重排变化），创建态无 id 时按「组 + 组内名称」对位
+            $childIds = [];
+            $stateIds = array_values((array) ($item['spec_ids'] ?? []));
+
+            foreach ($names as $index => $name) {
+                $stateId = (int) ($stateIds[$index] ?? 0);
+                $childModel = ($stateId > 0 ? ($childById[$stateId] ?? null) : null)
+                    ?? $groups[$index][$name]
+                    ?? null;
+
+                if ($childModel === null) {
                     continue 2; // 规格值已不存在，跳过无效组合
                 }
 
-                $childModels[] = $nameToChild[$name];
+                $childIds[] = $childModel->id;
             }
 
-            $fingerprint = collect($childModels)->pluck('id')->sort()->values()->implode('|');
+            $fingerprint = collect($childIds)->sort()->values()->implode('|');
 
             if (in_array($fingerprint, $handled, true)) {
                 continue; // 重复组合，仅保留首个
             }
 
-            // 主多规格：组合属性以主规格值的设置为准（组合首名即主规格值名）
-            $source = ($isMainMultiple && isset($mainAttributes[$names[0]]))
-                ? $mainAttributes[$names[0]]
-                : $item;
+            // 主多规格：组合属性以主规格值的设置为准（组合首个规格值即主规格值）
+            $source = ($mainAttributes[$childIds[0]] ?? null) ?? $item;
 
             $attributes = [
                 // ImplodeCast：数组入库为「红,M」逗号串
@@ -251,8 +275,8 @@ class ProductSpecService
                 'price' => static::normalizePrice($source['price'] ?? null),
                 'stock' => (int) ($source['stock'] ?? 0),
                 'weight' => (float) ($source['weight'] ?? 0),
-                'stock_unit' => $specType === ProductSpecType::Unit ? ($names[0] ?? null) : null,
-                'stock_convert_num' => $specType === ProductSpecType::Unit ? (int) ($item['stock_convert_num'] ?? 0) : 0,
+                'stock_unit' => $usesStockConvert ? ($names[0] ?? null) : null,
+                'stock_convert_num' => $usesStockConvert ? (int) ($item['stock_convert_num'] ?? 0) : 0,
                 'order_column' => $order,
             ];
 
@@ -265,7 +289,7 @@ class ProductSpecService
                     'status' => VariantStatus::Up,
                 ]);
 
-                $variant->specs()->attach(collect($childModels)->pluck('id')->all());
+                $variant->specs()->attach($childIds);
             }
 
             $handled[] = $fingerprint;
@@ -290,11 +314,8 @@ class ProductSpecService
      */
     public static function toFormState(Product $product): array
     {
-        $specType = $product->spec_type instanceof ProductSpecType
-            ? $product->spec_type
-            : ProductSpecType::from($product->spec_type);
-
-        $isMainMultiple = $specType === ProductSpecType::MainMultiple;
+        $specType = static::typeOf($product);
+        $mainValuesCarryAttributes = $specType->mainValuesCarryAttributes();
 
         $state = [
             'specs' => [],
@@ -307,7 +328,8 @@ class ProductSpecService
 
         // 主多规格：构建 主规格值 id => 变体 映射，用于回填规格值上的属性
         $variantBySpecId = [];
-        if ($isMainMultiple) {
+
+        if ($mainValuesCarryAttributes) {
             foreach ($variants as $variant) {
                 foreach ($variant->specs as $spec) {
                     $variantBySpecId[$spec->id] ??= $variant;
@@ -317,8 +339,11 @@ class ProductSpecService
 
         // 规格树 → specs repeater state
         // 主多规格：第一项（主规格）→ specs，其余 → extra_specs
-        foreach ($product->parentSpecs()->get() as $index => $spec) {
+        $parentSpecs = $product->parentSpecs()->get();
+
+        foreach ($parentSpecs as $index => $spec) {
             $children = [];
+
             foreach ($spec->children as $child) {
                 $childState = [
                     'id' => $child->id,
@@ -327,7 +352,7 @@ class ProductSpecService
                 ];
 
                 // 主多规格：主规格的规格值回填变体属性
-                if ($isMainMultiple && $index === 0 && isset($variantBySpecId[$child->id])) {
+                if ($mainValuesCarryAttributes && $index === 0 && isset($variantBySpecId[$child->id])) {
                     $variant = $variantBySpecId[$child->id];
 
                     $childState['product_sn'] = $variant->product_sn;
@@ -339,7 +364,7 @@ class ProductSpecService
                 $children[(string) Str::uuid()] = $childState;
             }
 
-            $target = ($isMainMultiple && $index > 0) ? 'extra_specs' : 'specs';
+            $target = ($mainValuesCarryAttributes && $index > 0) ? 'extra_specs' : 'specs';
 
             $state[$target][(string) Str::uuid()] = [
                 'id' => $spec->id,
@@ -348,12 +373,16 @@ class ProductSpecService
             ];
         }
 
-        // 变体 → variants repeater state
+        // 变体 → variants repeater state（规格值按规格组顺序排列，与表单重算的规格列顺序一致）
+        $parentOrder = $parentSpecs->mapWithKeys(fn ($spec, int $index): array => [$spec->id => $index])->all();
+
         foreach ($variants as $variant) {
+            $specs = $variant->specs->sortBy(fn ($spec): array => [$parentOrder[$spec->parent_id] ?? 0, $spec->order_column, $spec->id])->values();
+
             $item = [
                 'id' => $variant->id,
-                'spec_ids' => $variant->specs->pluck('id')->values()->all(),
-                'spec_names' => $variant->specs->pluck('name')->values()->all(),
+                'spec_ids' => $specs->pluck('id')->values()->all(),
+                'spec_names' => $specs->pluck('name')->values()->all(),
                 // ImplodeCast 读出为数组，表单展示还原为「红,M」
                 'product_spec_text' => implode(',', (array) $variant->product_spec_text),
                 'image' => $variant->image,
@@ -410,6 +439,14 @@ class ProductSpecService
             'stock' => $variant->stock,
             'weight' => $variant->weight,
         ];
+    }
+
+    /**
+     * 产品记录上的规格类型（数据库值，枚举或其值）。
+     */
+    protected static function typeOf(Product $product): ProductSpecType
+    {
+        return SpecMatrix::resolveType($product->spec_type) ?? ProductSpecType::Single;
     }
 
     /**
