@@ -63,7 +63,7 @@ class ExtrasTable
                     ->alignCenter()
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('created_at')
-                    ->label(__('sn-cms::cms.link_table.created_at'))
+                    ->label(__('sn-product::product.extra_table.created_at'))
                     ->sortable()
                     ->toggleable(),
                 Tables\Columns\TextColumn::make('updated_at')

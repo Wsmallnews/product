@@ -4,11 +4,11 @@ namespace Wsmallnews\Product\Filament\Resources\Extras\Pages;
 
 use Filament\Resources\Pages\CreateRecord;
 use Wsmallnews\Product\Filament\Resources\Extras\ExtraResource;
-use Wsmallnews\Support\Filament\Resources\Concerns\Pages\Scopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
 
 class CreateExtra extends CreateRecord
 {
-    use Scopeable;
+    use ForwardsResourceScope;
 
     protected static string $resource = ExtraResource::class;
 

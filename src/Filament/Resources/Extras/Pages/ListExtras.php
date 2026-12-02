@@ -5,11 +5,11 @@ namespace Wsmallnews\Product\Filament\Resources\Extras\Pages;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Wsmallnews\Product\Filament\Resources\Extras\ExtraResource;
-use Wsmallnews\Support\Filament\Resources\Concerns\Pages\Scopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
 
 class ListExtras extends ListRecords
 {
-    use Scopeable;
+    use ForwardsResourceScope;
 
     protected static string $resource = ExtraResource::class;
 

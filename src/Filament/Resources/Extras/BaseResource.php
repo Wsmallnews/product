@@ -13,11 +13,14 @@ use UnitEnum;
 use Wsmallnews\Product\Filament\Resources\Extras\Schemas\ExtraForm;
 use Wsmallnews\Product\Filament\Resources\Extras\Tables\ExtrasTable;
 use Wsmallnews\Product\Support\Utils;
-use Wsmallnews\Support\Filament\Resources\Concerns\Scopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\ScopedQueries;
+use Wsmallnews\Support\Filament\Resources\ResourceConfiguration;
 
 abstract class BaseResource extends Resource
 {
-    use Scopeable;
+    use ScopedQueries;
+
+    protected static ?string $configurationClass = ResourceConfiguration::class;
 
     protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedSparkles;
 
@@ -66,7 +69,7 @@ abstract class BaseResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return static::applyScopeableToQuery(parent::getEloquentQuery())
+        return static::applyScopeToQuery(parent::getEloquentQuery())
             // 列表只显示组行（选项在表单内联维护）；软删记录经 TrashedFilter 查看
             ->withoutGlobalScopes([SoftDeletingScope::class])
             ->where('parent_id', 0);

@@ -6,7 +6,6 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Locked;
 use Wsmallnews\Product\Enums\ProductSpecType;
-use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Enums\ProductStockType;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Product\Livewire\Components\Base;
@@ -33,7 +32,7 @@ class Product extends Base
         $product = $this->loadProduct();
 
         // 增加浏览量（未登录时只计数不记录）
-        $product->view($this->getAuthUser());
+        $product->markViewed($this->getAuthUser());
 
         // 产品页 SEO：标题/描述/封面用产品自身数据
         Seo::title($product->title)
@@ -80,7 +79,7 @@ class Product extends Base
      */
     public function buy(int $variantId = 0, int $productNum = 0, ?array $extras = null): void
     {
-        $product = filled($this->id) ? $this->loadProduct(false) : null;
+        $product = filled($this->id) ? $this->loadProduct() : null;
 
         if (! $product) {
             return;
@@ -114,13 +113,16 @@ class Product extends Base
     }
 
     /**
-     * 加载产品（每次请求重新查询，避免模型序列化导致的关联丢失）
+     * 加载产品（每次请求重新查询，避免模型序列化导致的关联丢失）。
+     *
+     * 展示与购买校验都限定在当前站点的数据空间内。
      */
-    protected function loadProduct(bool $scopeable = true)
+    protected function loadProduct()
     {
         $query = Utils::getProductModel()::query()
             // 可售状态：上架 + 隐藏（隐藏 = 不列表展示，直达链接可买）
-            ->whereIn('status', [ProductStatus::Up, ProductStatus::Hidden])
+            ->purchasable()
+            ->forScopeable($this->getScopeable())
             ->with([
                 // 主图/轮播从 image / images JSON 列经 MediaValue 解析，无需预加载媒体关系
                 'content',
@@ -128,10 +130,6 @@ class Product extends Base
                 'variants.specs',
                 'extraItems.extra.parent',
             ]);
-
-        if ($scopeable) {
-            $query->snScope(...$this->getScopeable());
-        }
 
         $product = $query->findOrFail($this->id);
 

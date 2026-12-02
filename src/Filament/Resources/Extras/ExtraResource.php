@@ -9,13 +9,10 @@ use Wsmallnews\Product\Filament\Resources\Extras\Pages\CreateExtra;
 use Wsmallnews\Product\Filament\Resources\Extras\Pages\EditExtra;
 use Wsmallnews\Product\Filament\Resources\Extras\Pages\ListExtras;
 use Wsmallnews\Support\Filament\Concerns\CanBeConfigured;
-use Wsmallnews\Support\Filament\Resources\ResourceConfiguration;
 
 final class ExtraResource extends BaseResource
 {
     use CanBeConfigured;
-
-    protected static ?string $configurationClass = ResourceConfiguration::class;
 
     public static function getPages(): array
     {

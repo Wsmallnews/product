@@ -6,6 +6,7 @@ use Closure;
 use Wsmallnews\Order\Contracts\Pipes\CheckPipeInterface;
 use Wsmallnews\Order\Exceptions\OrderCreateException;
 use Wsmallnews\Order\OrderRocket;
+use Wsmallnews\Product\Exceptions\ProductException;
 use Wsmallnews\Product\Support\ExtraManager;
 
 /**
@@ -29,7 +30,7 @@ class Extra implements CheckPipeInterface
                     $manager->resolveProductExtras($buyInfo['product']),
                     $buyInfo['extras'],
                 );
-            } catch (\Wsmallnews\Product\Exceptions\ProductException $e) {
+            } catch (ProductException $e) {
                 throw (new OrderCreateException($e->getMessage()))->setRocket($rocket);
             }
         }

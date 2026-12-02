@@ -12,23 +12,23 @@ use Wsmallnews\Product\Models\Product as ProductModel;
 /**
  * 商品取数管道：relate_items → 带模型实体的购买信息。
  *
- * 前置：按 scope 查询商品（可购买态 = 上架中；隐藏品可直达可买，列表不可见）
+ * 前置：按 scope 查询商品（可购买态 = 上架 + 隐藏；隐藏品可直达可买，列表不可见）
  * 后置：解析 current_variant（购买规格），供 Check/Calc/Summary 消费。
  */
 class Product implements FetchPipeInterface
 {
     public function fetch(OrderRocket $rocket, Closure $next): OrderRocket
     {
-        $scope_type = $rocket->getParam('scope_type', 'default');
-        $scope_id = (int) $rocket->getParam('scope_id', 0);
+        // 数据空间由 order 在下单入口整体绑定并校验（OrderCreate::forScopeable），管道内必然可取
+        $scopeable = $rocket->getScopeable();
 
         $relateItems = $rocket->getRelateItems();
 
         foreach ($relateItems as $key => &$buyInfo) {
-            // snScope = scopeable + 租户过滤（多租户开启后按当前租户隔离；单租户环境过滤 team_id 为空的平台商品）
+            // 可购买态与详情页同口径：上架 + 隐藏（隐藏 = 不列表展示，直达链接可买）
             $product = ProductModel::query()
-                ->up()
-                ->snScope($scope_type, $scope_id)
+                ->purchasable()
+                ->forScopeable($scopeable)
                 ->with(['variants', 'extraItems.extra.parent'])
                 ->findOrFail($buyInfo['product_id'] ?? 0);
 
