@@ -2,6 +2,7 @@
 
 namespace Wsmallnews\Product\Support;
 
+use Money\Money;
 use Wsmallnews\Product\Models\Product;
 
 /**
@@ -74,10 +75,11 @@ class ExtraItemService
      * 组选了但没挑选项的行自然消失；软删除选项的既有挂载行保留（等库恢复）。
      *
      * @param  array<string, mixed>  $data
+     * @param  string|null  $baseCurrency  基准币种（主体所属站点的默认货币）；null 用上下文默认
      */
-    public static function save(Product $product, array $data): void
+    public static function save(Product $product, array $data, ?string $baseCurrency = null): void
     {
-        // 拍平：[{extra_id, is_default, price_override}]（遍历顺序即 order_column）
+        // 拍平：[{extra_id, is_default, price_override}]（遍历顺序即 order_column）；覆盖价以站点默认货币入库
         $flat = [];
         foreach ((array) ($data['extra_groups'] ?? []) as $group) {
             foreach ((array) ($group['options'] ?? []) as $option) {
@@ -89,7 +91,7 @@ class ExtraItemService
 
                 $flat[$extraId] = [
                     'is_default' => (bool) ($option['is_default'] ?? false),
-                    'price_override' => filled($option['price_override'] ?? null) ? $option['price_override'] : null,
+                    'price_override' => static::overrideOf($option['price_override'] ?? null, $baseCurrency),
                 ];
             }
         }
@@ -110,6 +112,7 @@ class ExtraItemService
                 $item->update($attributes);
             } else {
                 $product->extraItems()->create([
+                    'team_id' => $product->team_id,
                     'extra_id' => $extraId,
                     ...$attributes,
                 ]);
@@ -129,7 +132,20 @@ class ExtraItemService
             ->all();
 
         if ($deleteIds !== []) {
-            $product->extraItems()->whereIn('extra_id', $deleteIds)->delete();
+            // Model deletion, not a query delete: the row's specific prices go with it
+            $product->extraItems()->whereIn('extra_id', $deleteIds)->get()->each->delete();
         }
+    }
+
+    /**
+     * 表单覆盖价（十进制串 / Money / 空）→ 基准币种的 Money；空值表示用库价。
+     */
+    protected static function overrideOf(mixed $value, ?string $baseCurrency = null): ?Money
+    {
+        if ($value instanceof Money) {
+            return $value;
+        }
+
+        return filled($value) ? sn_money()->fromDecimal((string) $value, $baseCurrency) : null;
     }
 }

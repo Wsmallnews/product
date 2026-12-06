@@ -3,6 +3,8 @@
 namespace Wsmallnews\Product\Filament;
 
 use Wsmallnews\Category\Filament\Pages\Category\CategoryPage;
+use Wsmallnews\Product\Filament\Resources\CurrencyPricing\ExtraCurrencyPricing\ExtraCurrencyPricingResource;
+use Wsmallnews\Product\Filament\Resources\CurrencyPricing\ProductCurrencyPricing\ProductCurrencyPricingResource;
 use Wsmallnews\Product\Filament\Resources\Extras\ExtraResource;
 use Wsmallnews\Product\Filament\Resources\Products\ProductResource;
 use Wsmallnews\Support\Filament\Resources\ResourceBundle;
@@ -31,6 +33,8 @@ final class ProductBundle extends ResourceBundle
             ->resources([
                 ProductResource::class,
                 ExtraResource::class,
+                ProductCurrencyPricingResource::class,
+                ExtraCurrencyPricingResource::class,
             ])
             ->pages([
                 CategoryPage::class => [

@@ -41,14 +41,26 @@ return [
             'created_at' => '创建时间',
             'updated_at' => '更新时间',
             'categories' => '商品分类',
+            'price' => '售价',
+            'original_price' => '原价',
         ],
         'filter' => [
             'status' => '状态',
             'spec_type' => '规格类型',
+            'price_range' => '价格区间',
+            'price_start' => '最低价',
+            'price_end' => '最高价',
         ],
         'form' => [
             'order_column' => '排序',
         ],
+    ],
+
+    'currency_pricing' => [
+        'product_model_label' => '商品多币种定价',
+        'product_plural_model_label' => '商品多币种定价',
+        'extra_model_label' => '附加项多币种定价',
+        'extra_plural_model_label' => '附加项多币种定价',
     ],
 
     'extra_resource' => [
@@ -72,7 +84,7 @@ return [
         'is_num_helper' => '开启后买家可选数量（如小料 ×2）',
         'options_section' => '选项',
         'option_name' => '选项名称',
-        'option_price' => '加价（元）',
+        'option_price' => '加价',
         'option_price_helper' => '选此项时在商品价格上追加的金额；留空或 0 = 不加价',
         'option_status' => '状态',
         'sold_out_until' => '售罄至',
@@ -114,9 +126,9 @@ return [
         'extras_section' => '附加项',
         'extra_option' => '附加项选项',
         'extra_group' => '所属附加项',
-        'extra_price' => '加价（元）',
+        'extra_price' => '加价',
         'extra_is_default' => '默认选中',
-        'extra_price_override' => '覆盖价（元）',
+        'extra_price_override' => '覆盖价',
         'extra_price_override_helper' => '填写则此商品固定价格，留空跟随库价（库里改价即同步）',
         'extra_add' => '添加附加项',
         'extra_add_group' => '添加附加项组',

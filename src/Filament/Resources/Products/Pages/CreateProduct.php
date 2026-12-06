@@ -8,6 +8,7 @@ use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Filament\Resources\Products\ProductResource;
 use Wsmallnews\Product\Support\ExtraItemService;
 use Wsmallnews\Product\Support\ProductSpecService;
+use Wsmallnews\Support\Features\Money\CurrencyResolver;
 use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
 
 class CreateProduct extends CreateRecord
@@ -52,7 +53,10 @@ class CreateProduct extends CreateRecord
         // 而 rawState 始终保留完整表单数据（文件已在 create() 的 getState() 阶段落盘）
         $state = $this->form->getRawState();
 
-        ProductSpecService::save($this->getRecord(), $state);
-        ExtraItemService::save($this->getRecord(), $state);
+        // rawState 是脱水前的十进制串：币种必须取本资源所属站点（面板自身没有站点上下文）
+        $baseCurrency = CurrencyResolver::forSite(static::getSite())['default'];
+
+        ProductSpecService::save($this->getRecord(), $state, $baseCurrency);
+        ExtraItemService::save($this->getRecord(), $state, $baseCurrency);
     }
 }

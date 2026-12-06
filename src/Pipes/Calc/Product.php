@@ -6,6 +6,7 @@ use Closure;
 use Wsmallnews\Order\Contracts\Pipes\CalcPipeInterface;
 use Wsmallnews\Order\OrderRocket;
 use Wsmallnews\Order\Support\FieldInfo;
+use Wsmallnews\Product\Support\Pricing;
 
 /**
  * 商品计价管道（整数分口径，运算走 sn_money）。
@@ -25,9 +26,13 @@ class Product implements CalcPipeInterface
             $currentVariant = $buyInfo['current_variant'];
             $num = (int) $buyInfo['relate_num'];
 
-            // 单价（分）：划线原价空回落现价
-            $originalPrice = sn_money()->minor($product->original_price ?: $currentVariant->price);
-            $price = sn_money()->minor($currentVariant->price);
+            $pricing = app(Pricing::class);
+            $currency = $pricing->currency();
+
+            // 单价（分，报价币种）：划线原价空回落现价
+            $quote = $pricing->variant($currentVariant, $currency);
+            $price = $pricing->minor($quote);
+            $originalPrice = $quote?->originalPrice !== null ? sn_money()->minor($quote->originalPrice) : $price;
 
             // 小计（分）= 单价 × 数量
             $originalProductAmount = $originalPrice * $num;

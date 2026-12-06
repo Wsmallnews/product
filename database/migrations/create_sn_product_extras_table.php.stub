@@ -16,6 +16,7 @@ return new class extends Migration
             $table->comment('产品附加项库（加料/增值服务）');
             $table->engine = 'InnoDB';
             $table->id();
+            $table->unsignedBigInteger('team_id')->nullable()->comment('团队ID');
             $table->string('scope_type', 60)->nullable()->comment('作用域类型');
             $table->unsignedBigInteger('scope_id')->default(0)->comment('作用域 ID');
             $table->unsignedBigInteger('parent_id')->default(0)->comment('所属组（0 = 组行）');
@@ -31,6 +32,7 @@ return new class extends Migration
             $table->unsignedInteger('order_column')->nullable()->index()->comment('排序');
             $table->timestamps();
             $table->softDeletes();
+            $table->index('team_id');
             $table->index(['parent_id', 'status']);
         });
 
@@ -39,12 +41,14 @@ return new class extends Migration
             $table->comment('产品附加项挂载');
             $table->engine = 'InnoDB';
             $table->id();
+            $table->unsignedBigInteger('team_id')->nullable()->comment('团队ID');
             $table->unsignedBigInteger('product_id')->default(0)->comment('产品');
             $table->unsignedBigInteger('extra_id')->default(0)->comment('附加项（选项行）');
             $table->boolean('is_default')->default(false)->comment('是否默认选中');
             $table->unsignedBigInteger('price_override')->nullable()->comment('覆盖价，整数分（空 = 用库价，库改价即同步）');
             $table->unsignedInteger('order_column')->nullable()->index()->comment('排序');
             $table->timestamps();
+            $table->index('team_id');
             $table->index(['product_id', 'extra_id']);
         });
     }

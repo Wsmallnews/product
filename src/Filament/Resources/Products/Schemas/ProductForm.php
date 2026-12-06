@@ -26,6 +26,7 @@ use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Enums\ProductStockType;
 use Wsmallnews\Product\Support\Utils;
 use Wsmallnews\Support\Facades\ScheduledTask;
+use Wsmallnews\Support\Features\Money\PanelCurrency;
 use Wsmallnews\Support\Filament\Forms\FormComponents;
 
 class ProductForm
@@ -192,8 +193,8 @@ class ProductForm
             static::titleField()->columnSpan(2),
             static::subtitleField()->columnSpan(2),
             static::categoriesField()->columnSpanFull(),
-            static::statusField()->columnSpan(2),
-            static::orderField()->columnSpan(2),
+            static::statusField(),
+            static::orderField(),
         ];
     }
 
@@ -290,7 +291,7 @@ class ProductForm
                                 ->getOptionLabelUsing(function (Component $livewire, $value): ?string {
                                     $extra = static::extraQuery($livewire, withTrashed: true)->whereKey($value)->first();
 
-                                    return $extra ? $extra->name . '（' . sn_money()->decimal($extra->price) . '）' : null;
+                                    return $extra ? $extra->name . '（' . static::formatBasePrice($livewire, $extra->getRawOriginal('price')) . '）' : null;
                                 })
                                 ->searchable()
                                 ->required()
@@ -299,20 +300,24 @@ class ProductForm
                                     Forms\Components\TextInput::make('name')
                                         ->label(__('sn-product::product.product_form.extra_option'))
                                         ->required(),
-                                    Forms\Components\TextInput::make('price')
+                                    // 行内直建的选项按站点默认货币定价
+                                    FormComponents::money('price')
                                         ->label(__('sn-product::product.product_form.extra_price'))
-                                        ->numeric()
-                                        ->prefix('￥')
-                                        ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
+                                        ->required(),
                                 ])
-                                ->createOptionUsing(function (array $data, Get $get) {
+                                ->createOptionUsing(function (array $data, Get $get, Component $livewire) {
                                     $extraModel = Utils::getExtraModel();
 
-                                    // 行内直建的选项自动归入当前组
+                                    // 行内直建：归属（站点分区 + 租户）随所在组，否则库里这条选项查不到
+                                    $group = static::extraQuery($livewire)->find((int) $get('../../group_id'));
+
                                     return $extraModel::create([
+                                        'team_id' => $group?->team_id,
+                                        'scope_type' => $group?->scope_type,
+                                        'scope_id' => (int) ($group?->scope_id ?? 0),
                                         'parent_id' => (int) $get('../../group_id'),
                                         'name' => $data['name'],
-                                        'price' => $data['price'] ?? 0,
+                                        'price' => $data['price'],
                                         'status' => ExtraStatus::Up,
                                     ])->getKey();
                                 }),
@@ -320,12 +325,9 @@ class ProductForm
                             Forms\Components\Toggle::make('is_default')
                                 ->label(__('sn-product::product.product_form.extra_is_default')),
 
-                            Forms\Components\TextInput::make('price_override')
+                            FormComponents::money('price_override')
                                 ->label(__('sn-product::product.product_form.extra_price_override'))
-                                ->helperText(__('sn-product::product.product_form.extra_price_override_helper'))
-                                ->numeric()
-                                ->prefix('￥')
-                                ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
+                                ->helperText(__('sn-product::product.product_form.extra_price_override_helper')),
                         ])
                         ->table([
                             TableColumn::make(__('sn-product::product.product_form.extra_option')),
@@ -393,8 +395,26 @@ class ProductForm
             ->where('status', ExtraStatus::Up)
             ->orderBy('order_column')->orderBy('id')
             ->get()
-            ->mapWithKeys(fn ($option) => [$option->id => $option->name . '（' . sn_money()->decimal($option->price) . '）'])
+            ->mapWithKeys(fn ($option) => [$option->id => $option->name . '（' . static::formatBasePrice($livewire, $option->getRawOriginal('price')) . '）'])
             ->all();
+    }
+
+    /**
+     * 面板页所属站点的默认币种；不在资源页时回落汇率上下文的默认币种。
+     */
+    protected static function panelCurrency(Component $livewire): string
+    {
+        return PanelCurrency::of($livewire) ?? sn_money()->defaultCurrency();
+    }
+
+    /**
+     * 库里存的基准价（最小单位整数）按面板币种展示。
+     */
+    protected static function formatBasePrice(Component $livewire, mixed $amount): string
+    {
+        return $amount === null
+            ? '—'
+            : sn_money()->format(sn_money()->fromMinor((int) $amount, static::panelCurrency($livewire)));
     }
 
     /**

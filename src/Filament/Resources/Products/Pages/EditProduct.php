@@ -10,6 +10,7 @@ use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Filament\Resources\Products\ProductResource;
 use Wsmallnews\Product\Support\ExtraItemService;
 use Wsmallnews\Product\Support\ProductSpecService;
+use Wsmallnews\Support\Features\Money\CurrencyResolver;
 use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
 
 class EditProduct extends EditRecord
@@ -37,6 +38,10 @@ class EditProduct extends EditRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
+        // 主表价格不是表单字段：Fill 会把记录属性（Money 对象，无法被 Livewire 序列化）带进表单状态，
+        // 而价格由 ProductSpecService::save 按最低规格价同步，这里直接剔除
+        unset($data['price'], $data['original_price']);
+
         return array_merge(
             $data,
             ProductSpecService::toFormState($this->getRecord()),
@@ -52,7 +57,7 @@ class EditProduct extends EditRecord
     {
         $record = $this->getRecord();
 
-        if (in_array($data['status'], [ProductStatus::Up, ProductStatus::Hidden]) && blank($record->published_at)) {
+        if (in_array($data['status'], [ProductStatus::Up, ProductStatus::Hidden], true) && blank($record->published_at)) {
             $data['published_at'] = now();
         }
 
@@ -69,7 +74,10 @@ class EditProduct extends EditRecord
         // 而 rawState 始终保留完整表单数据
         $state = $this->form->getRawState();
 
-        ProductSpecService::save($this->getRecord(), $state);
-        ExtraItemService::save($this->getRecord(), $state);
+        // rawState 是脱水前的十进制串：币种必须取本资源所属站点（面板自身没有站点上下文）
+        $baseCurrency = CurrencyResolver::forSite(static::getSite())['default'];
+
+        ProductSpecService::save($this->getRecord(), $state, $baseCurrency);
+        ExtraItemService::save($this->getRecord(), $state, $baseCurrency);
     }
 }

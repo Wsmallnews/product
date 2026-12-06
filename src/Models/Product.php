@@ -38,15 +38,13 @@ class Product extends SupportModel implements HasSnSubject
 
     protected $table = 'sn_products';
 
-    protected $guarded = [];
-
     protected $casts = [
         'counter' => CounterCast::class,
         'spec_type' => ProductSpecType::class,
         'stock_type' => ProductStockType::class,
         'params' => 'array',
-        'price' => MoneyCast::class . ':currency',
-        'original_price' => MoneyCast::class . ':currency',
+        'price' => MoneyCast::class,
+        'original_price' => MoneyCast::class,
         'published_at' => 'datetime',
         'options' => 'array',
         'image' => MediaCast::class,

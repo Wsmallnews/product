@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Wsmallnews\Product\Enums\ExtraStatus;
 use Wsmallnews\Product\Enums\ExtraType;
 use Wsmallnews\Support\Casts\MoneyCast;
+use Wsmallnews\Support\Models\Concerns\HasPrices;
 use Wsmallnews\Support\Models\SupportModel;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 /**
  * 附加项库（加料/增值服务）：两级自关联，软删除。
@@ -22,11 +24,10 @@ use Wsmallnews\Support\Models\SupportModel;
  */
 class Extra extends SupportModel
 {
+    use HasPrices;
     use SoftDeletes;
 
     protected $table = 'sn_product_extras';
-
-    protected $guarded = [];
 
     protected $casts = [
         'type' => ExtraType::class,
@@ -107,5 +108,13 @@ class Extra extends SupportModel
     public function items(): HasMany
     {
         return $this->hasMany(ExtraItem::class, 'extra_id', 'id');
+    }
+
+    /**
+     * 归属租户：面板启用租户时，Filament 的创建钩子按此关系自动关联。
+     */
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(SupportUtils::getTenantModel());
     }
 }

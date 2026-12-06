@@ -18,18 +18,21 @@ class ExtraManager
     /**
      * 解析商品的可用附加项树（组 → 挂载选项，含有效价与售罄标记）。
      *
+     * @param  string|null  $currency  报价币种（空 = 访客展示币种）；覆盖价 / 库价都经 Pricer 换算到该币种
      * @return list<array{
      *     id: int, name: string, type: string, is_require: bool, is_num: bool,
      *     children: list<array{id: int, name: string, price: int, sold_out: bool, is_default: bool, limit_min_num: int, limit_max_num: int}>
      * }>
      */
-    public function resolveProductExtras(Product $product): array
+    public function resolveProductExtras(Product $product, ?string $currency = null): array
     {
         $extraItems = $product->extraItems->filter(fn ($item) => $item->extra && $item->extra->parent);
 
         if ($extraItems->isEmpty()) {
             return [];
         }
+
+        $pricing = app(Pricing::class);
 
         // 组（Up）→ 选项行集合；组行经 extra.parent 取（挂载为选项粒度）
         $groups = [];
@@ -58,7 +61,7 @@ class ExtraManager
             $groups[$group->id]['children'][] = [
                 'id' => (int) $option->id,
                 'name' => (string) $option->name,
-                'price' => sn_money()->minor($item->price_override ?? $option->price),      // 覆盖价 ?? 库价（MoneyCast → 分）
+                'price' => $pricing->minor($pricing->extra($item, $currency)),      // 覆盖价 ?? 库价，报价币种的分
                 'sold_out' => $option->sold_out,
                 'is_default' => (bool) $item->is_default,
                 'limit_min_num' => $option->limit_min_num,
@@ -72,7 +75,7 @@ class ExtraManager
     /**
      * 校验用户购买的附加项（必选/售罄/单多选/数量上下限），返回规整后的购买结构。
      *
-     * @param  array<int, array{id: int, name: string, type: string, is_require: bool, is_num: bool, children: list<array{id: int, name: string, price: int, sold_out: bool, is_default: bool, limit_min_num: int, limit_max_num: int}>}>  $productExtras resolveProductExtras 的产物
+     * @param  array<int, array{id: int, name: string, type: string, is_require: bool, is_num: bool, children: list<array{id: int, name: string, price: int, sold_out: bool, is_default: bool, limit_min_num: int, limit_max_num: int}>}>  $productExtras  resolveProductExtras 的产物
      * @param  list<array{id: int, children?: list<array{id: int, num?: int}>>|array<string, mixed>>  $buyExtras 用户提交：[{id: 组 id, children: [{id: 选项 id, num}]}]
      * @return list<array{id: int, name: string, children: list<array{id: int, name: string, num: int, price: int}>}>
      */
@@ -173,8 +176,8 @@ class ExtraManager
     /**
      * 计算附加项加价（单份商品口径，不乘商品数量——乘数量在管道内完成）。
      *
-     * @param  list<array{id: int, name: string, children: list<array{id: int, name: string, num: int, price: int}>}>  $buyExtras buyCheckAndGet 的产物
-     * @return array{0: int, 1: list<string>}    [加价合计（分）, 展示文本（珍珠×2）]
+     * @param  list<array{id: int, name: string, children: list<array{id: int, name: string, num: int, price: int}>}>  $buyExtras  buyCheckAndGet 的产物
+     * @return array{0: int, 1: list<string>} [加价合计（分）, 展示文本（珍珠×2）]
      */
     public function buyCalc(array $buyExtras): array
     {

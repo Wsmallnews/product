@@ -50,7 +50,7 @@
                         @endif
 
                         <div class="mt-auto pt-1.5">
-                            <x-sn-support::amount :amount="$product->price" amount-size="text-xl" />
+                            <x-sn-support::amount :amount="$displayPrices[$product->id] ?? null" amount-size="text-xl" />
                         </div>
                     </div>
 

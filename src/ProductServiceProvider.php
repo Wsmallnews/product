@@ -10,17 +10,27 @@ use Filament\Support\Facades\FilamentIcon;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Livewire;
+use Money\Money;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Wsmallnews\Product\Commands\ProductInstallCommand;
 use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\ProductStatus;
+use Wsmallnews\Product\Models\Extra as ExtraModel;
+use Wsmallnews\Product\Models\ExtraItem as ExtraItemModel;
 use Wsmallnews\Product\Models\Product as ProductModel;
 use Wsmallnews\Product\Models\Spec as SpecModel;
 use Wsmallnews\Product\Models\Variant as VariantModel;
+use Wsmallnews\Support\Exceptions\InvalidSiteException;
+use Wsmallnews\Support\Facades\PriceableRegistry;
 use Wsmallnews\Support\Facades\ScheduledTask;
 use Wsmallnews\Support\Features\Modules\Module;
 use Wsmallnews\Support\Features\Modules\ModuleRegistry;
+use Wsmallnews\Support\Features\Money\CurrencyResolver;
+use Wsmallnews\Support\Features\Money\Pricing\Priceable;
+use Wsmallnews\Support\Features\Money\Pricing\PriceField;
+use Wsmallnews\Support\Features\Money\Pricing\PriceGroup;
+use Wsmallnews\Support\Features\Site\SiteRegistry;
 
 class ProductServiceProvider extends PackageServiceProvider
 {
@@ -46,6 +56,49 @@ class ProductServiceProvider extends PackageServiceProvider
             namespace: 'Wsmallnews\\Product',
             plugin: null,
         ));
+
+        // 多币种定价登记：商品（规格 + 附加项覆盖价）与附加项库选项。
+        // 基准价（站点默认货币）所在列同时用于站点默认货币变更时的换算命令；
+        // 商品主表的 price / original_price 是最低规格价的缓存列，不展示，但同样需要换算。
+        PriceableRegistry::register(
+            Priceable::make(ProductModel::class)
+                ->label(fn (ProductModel $product): string => (string) $product->title)
+                ->query(fn ($query) => $query->whereHas('variants')->oldest('id'))
+                ->editQuery(fn ($query) => $query->with(['extraItems.extra']))
+                ->groups([
+                    PriceGroup::make('variants', '规格', [
+                        new PriceField('price', '售价', column: 'price'),
+                        new PriceField('original_price', '划线价', column: 'original_price'),
+                    ])
+                        ->rowLabel(fn (VariantModel $variant): string => implode(',', array_filter($variant->product_spec_text ?? [])) ?: '默认规格'),
+                    PriceGroup::make('extraItems', '附加项覆盖价', [
+                        new PriceField(
+                            'price',
+                            '覆盖价',
+                            column: 'price_override',
+                            base: fn (ExtraItemModel $item): ?Money => $item->price_override ?? $item->extra?->price,
+                        ),
+                    ])
+                        ->query(fn ($query) => $query->whereNotNull('price_override'))
+                        ->rowLabel(fn (ExtraItemModel $item): string => ($item->extra?->parent?->name ?: '') . ' / ' . ($item->extra?->name ?: '#' . $item->extra_id)),
+                    PriceGroup::make(null, '缓存价格', [
+                        new PriceField('price', '售价', column: 'price'),
+                        new PriceField('original_price', '划线价', column: 'original_price'),
+                    ])->hidden(),
+                ]),
+        );
+
+        PriceableRegistry::register(
+            Priceable::make(ExtraModel::class)
+                ->label(fn (ExtraModel $extra): string => ($extra->parent?->name ?: '') . ' / ' . $extra->name)
+                ->query(fn ($query) => $query->where('parent_id', '>', 0)->orderBy('order_column'))
+                ->editQuery(fn ($query) => $query->with('parent'))
+                ->groups([
+                    PriceGroup::make(null, '选项价格', [
+                        new PriceField('price', '价格', column: 'price'),
+                    ])->rowLabel(fn (ExtraModel $extra): string => $extra->name),
+                ]),
+        );
     }
 
     /**
@@ -60,6 +113,8 @@ class ProductServiceProvider extends PackageServiceProvider
             'sn_product' => ProductModel::class,
             'sn_product_spec' => SpecModel::class,
             'sn_product_variant' => VariantModel::class,
+            'sn_product_extra' => ExtraModel::class,
+            'sn_product_extra_item' => ExtraItemModel::class,
         ]);
 
         // 注册 livewire 命名空间（自动发现 src/Livewire/ 下的组件：
@@ -114,18 +169,31 @@ class ProductServiceProvider extends PackageServiceProvider
             [
                 'action' => 'price_change',
                 'label' => '定时改价',
-                // 注册时声明自定义字段（价格 / 原价）
+                // TODO(money): 定时改价待统一重做——目前只按商品定价币种改主表价 + 全部变体同一价，
+                // 未覆盖：多币种专属价（sn_prices）、划线价语义、与「主表价 = 最低变体价」口径的一致性、
+                // 执行时商品币种已变更的情况。本段先保持可用，后续与订单币种一起处理。
+                // 注册时声明自定义字段（价格 / 原价，十进制元，按商品定价币种入库）
                 'forms' => fn () => [
                     TextInput::make('price')->label('促销价')->numeric()->required(),
                     TextInput::make('original_price')->label('原价')->numeric(),
                 ],
-                // 统一改价：SPU 价格快照 + 多规格时全部变体同步（表单十进制元，MoneyCast 转分）
+                // 统一改价：SPU 价格快照 + 多规格时全部变体同步（保持「SPU 价 = 最低变体价」口径）
                 'handler' => function ($task, ?array $payload): bool {
                     $product = $task->schedulable;
 
+                    // The amount belongs to the product's own site, not to whatever context the
+                    // scheduler runs in: resolve it from the row's scope pair.
+                    $site = app(SiteRegistry::class)->siteOfScope((string) $product->scope_type, (int) $product->scope_id);
+
+                    if ($site === null) {
+                        throw InvalidSiteException::noCurrentSite('scheduled price change of [' . $product->getKey() . ']');
+                    }
+
+                    $currency = CurrencyResolver::forSite($site)['default'];
+
                     $updates = array_filter([
-                        'price' => $payload['price'] ?? null,
-                        'original_price' => $payload['original_price'] ?? null,
+                        'price' => isset($payload['price']) ? sn_money()->fromDecimal((string) $payload['price'], $currency) : null,
+                        'original_price' => isset($payload['original_price']) ? sn_money()->fromDecimal((string) $payload['original_price'], $currency) : null,
                     ], fn ($v) => $v !== null);
 
                     if ($updates === []) {

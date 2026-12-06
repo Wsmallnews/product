@@ -38,7 +38,7 @@
                 initialPriceParts: @js($initialPriceParts),
                 initialPriceMinor: @js($initialPriceMinor),
                 mainImageUrl: @js($mainImageUrl),
-                currencySymbol: @js($initialPriceParts['symbol'] ?? '¥'),
+                currencySymbol: @js($initialPriceParts['symbol'] ?? ''),
                 langRemainingStock: @js(__('sn-product::product.components.remaining_stock', ['num' => ':num'])),
             })"
         >
@@ -276,7 +276,7 @@
                                         <span class="min-w-0 max-w-full block"
                                             :class="isExtraSelected({{ $extraGroup['id'] }}, {{ $extraOption['id'] }}) ? 'whitespace-normal' : 'truncate'"
                                         >{{ $extraOption['name'] }}</span>
-                                        <span class="shrink-0 text-xs opacity-70">{{ $extraOption['price_parts']['amount'] }}</span>
+                                        <span class="shrink-0 text-xs opacity-70">{{ $extraOption['price_parts']['symbol'] }}{{ $extraOption['price_parts']['amount'] }}</span>
                                         @if ($extraOption['sold_out'])
                                             <span class="sn-badge sn-badge-xs sn-badge-solid-gray shrink-0">{{ __('sn-product::product.components.extra_sold_out') }}</span>
                                         @endif

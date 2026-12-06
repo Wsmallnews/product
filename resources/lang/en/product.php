@@ -41,14 +41,26 @@ return [
             'created_at' => 'Created At',
             'updated_at' => 'Updated At',
             'categories' => 'Categories',
+            'price' => 'Price',
+            'original_price' => 'Original Price',
         ],
         'filter' => [
             'status' => 'Status',
             'spec_type' => 'Spec Type',
+            'price_range' => 'Price Range',
+            'price_start' => 'Min Price',
+            'price_end' => 'Max Price',
         ],
         'form' => [
             'order_column' => 'Sort Order',
         ],
+    ],
+
+    'currency_pricing' => [
+        'product_model_label' => 'Product currency pricing',
+        'product_plural_model_label' => 'Product currency pricing',
+        'extra_model_label' => 'Extra currency pricing',
+        'extra_plural_model_label' => 'Extra currency pricing',
     ],
 
     'extra_resource' => [

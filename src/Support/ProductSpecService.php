@@ -5,6 +5,7 @@ namespace Wsmallnews\Product\Support;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Money\Money;
 use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Product\Models\Product;
@@ -42,19 +43,24 @@ class ProductSpecService
      * - 主多规格：组合属性以主规格（第一组）规格值上的设置为准
      *
      * @param  array<string, mixed>  $data  表单 state（含规格相关键）
+     * @param  string|null  $baseCurrency  基准币种（主体所属站点的默认货币）；null 用上下文默认
      */
-    public static function save(Product $product, array $data): void
+    public static function save(Product $product, array $data, ?string $baseCurrency = null): void
     {
         $specType = static::typeOf($product);
 
-        DB::transaction(function () use ($product, $data, $specType): void {
+        DB::transaction(function () use ($product, $data, $specType, $baseCurrency): void {
             $synced = static::diffSyncSpecs($product, $data, $specType);
 
-            static::diffSyncVariants($product, $data, $specType, $synced);
+            static::diffSyncVariants($product, $data, $specType, $synced, $baseCurrency);
 
-            // 同步主表价格 = 最低变体价格（MoneyCast 接收元，内部转分）
-            $minPrice = (int) $product->variants()->min('price');
-            $product->forceFill(['price' => static::toDecimal($minPrice)])->saveQuietly();
+            // 同步主表价格 = 最低变体价格（站点默认货币下的 Money），划线价取该变体的
+            $cheapest = $product->variants()->reorder()->orderBy('price')->first();
+
+            $product->forceFill([
+                'price' => $cheapest === null ? sn_money()->fromMinor(0, $baseCurrency) : $cheapest->price,
+                'original_price' => $cheapest?->original_price,
+            ])->saveQuietly();
         });
     }
 
@@ -124,6 +130,7 @@ class ProductSpecService
                 $claimedParentIds[] = $specId;
             } else {
                 $spec = $specModel::create($attributes + [
+                    'team_id' => $product->team_id,
                     'product_id' => $product->id,
                     'parent_id' => 0,
                 ]);
@@ -146,6 +153,7 @@ class ProductSpecService
                     $claimedChildIds[] = $childId;
                 } else {
                     $childModel = $specModel::create($childAttributes + [
+                        'team_id' => $product->team_id,
                         'product_id' => $product->id,
                         'parent_id' => $spec->id,
                     ]);
@@ -179,7 +187,7 @@ class ProductSpecService
      * @param  array<string, mixed>  $data
      * @param  array{groups: array<int, array<string, Model>>, childById: array<int, Model>, mainAttributes: array<int, array<string, mixed>>}  $synced
      */
-    protected static function diffSyncVariants(Product $product, array $data, ProductSpecType $specType, array $synced): void
+    protected static function diffSyncVariants(Product $product, array $data, ProductSpecType $specType, array $synced, ?string $baseCurrency = null): void
     {
         $variantModel = Utils::getVariantModel();
 
@@ -191,7 +199,7 @@ class ProductSpecService
                 'product_spec_text' => null,
                 'product_sn' => $flat['product_sn'] ?? null,
                 'image' => null,
-                'price' => static::normalizePrice($flat['price'] ?? null),
+                'price' => static::moneyOf($flat['price'] ?? null, $baseCurrency),
                 'stock' => (int) ($flat['stock'] ?? 0),
                 'weight' => (float) ($flat['weight'] ?? 0),
             ];
@@ -202,6 +210,7 @@ class ProductSpecService
                 $variant->update($attributes);
             } else {
                 $variant = $variantModel::create($attributes + [
+                    'team_id' => $product->team_id,
                     'product_id' => $product->id,
                     'spec_type' => $specType,
                     'status' => VariantStatus::Up,
@@ -226,11 +235,22 @@ class ProductSpecService
         $mainAttributes = $synced['mainAttributes'];
         $usesStockConvert = $specType->usesStockConvert();
 
-        // 库中变体按「规格值 id 排序集合」建立指纹索引
-        $existingVariants = $product->variants()->with('specs')->get()
-            ->keyBy(fn ($variant): string => $variant->specs->pluck('id')->sort()->values()->implode('|'));
+        // 库中变体按「规格值 id 排序集合」建立指纹索引（product 预加载：变体价格经 product.currency 取币种）。
+        // 指纹取自 pivot 行而非 specs 关联：规格树 diff 已先删掉失配的规格值，关联会读不到它们，
+        // 而 pivot 仍保留着旧组合的规格值 id（匹配 / 专属价继承都要靠它）
+        $existingVariants = $product->variants()->with('product')->get()->keyBy('id');
+        $pivotSpecIds = DB::table('sn_product_spec_variants')
+            ->whereIn('variant_id', $existingVariants->modelKeys())
+            ->orderBy('spec_id')
+            ->get()
+            ->groupBy('variant_id')
+            ->map(fn ($rows) => $rows->pluck('spec_id')->all());
+        $fingerprints = $existingVariants->mapWithKeys(fn (Model $variant): array => [
+            $variant->id => implode('|', $pivotSpecIds->get($variant->id, [])),
+        ]);
 
         $handled = [];
+        $created = [];
         $order = 0;
 
         foreach ((array) ($data['variants'] ?? []) as $item) {
@@ -272,7 +292,7 @@ class ProductSpecService
                 'product_spec_text' => $names,
                 'product_sn' => $source['product_sn'] ?? null,
                 'image' => static::normalizeImage($source['image'] ?? null),
-                'price' => static::normalizePrice($source['price'] ?? null),
+                'price' => static::moneyOf($source['price'] ?? null, $baseCurrency),
                 'stock' => (int) ($source['stock'] ?? 0),
                 'weight' => (float) ($source['weight'] ?? 0),
                 'stock_unit' => $usesStockConvert ? ($names[0] ?? null) : null,
@@ -280,28 +300,77 @@ class ProductSpecService
                 'order_column' => $order,
             ];
 
-            if ($existingVariants->has($fingerprint)) {
-                $existingVariants[$fingerprint]->update($attributes);
+            $existingId = array_search($fingerprint, $fingerprints->all(), true);
+
+            if ($existingId !== false) {
+                $existingVariants[$existingId]->update($attributes);
             } else {
                 $variant = $variantModel::create($attributes + [
+                    'team_id' => $product->team_id,
                     'product_id' => $product->id,
                     'spec_type' => $specType,
                     'status' => VariantStatus::Up,
                 ]);
 
                 $variant->specs()->attach($childIds);
+                $created[$fingerprint] = $variant;
             }
 
             $handled[] = $fingerprint;
             $order++;
         }
 
-        // 库中失配的变体：清理 pivot 后删除（维度变化 / 规格值被删的组合）
-        foreach ($existingVariants as $fingerprint => $variant) {
-            if (! in_array($fingerprint, $handled, true)) {
-                $variant->specs()->detach();
-                $variant->delete();
+        // 库中失配的变体：清理 pivot 后删除（维度变化 / 规格值被删的组合）。
+        // 新建的组合若延续了失配变体的全部规格值（如多单位切换），把它的专属价复制过去
+        foreach ($existingVariants as $variant) {
+            $fingerprint = $fingerprints[$variant->id];
+
+            if (in_array($fingerprint, $handled, true)) {
+                continue;
             }
+
+            static::copyPricesToSuccessor($variant, $pivotSpecIds->get($variant->id, []), $created);
+
+            $variant->specs()->detach();
+            $variant->delete();
+        }
+    }
+
+    /**
+     * 把失配变体的专属价（sn_prices）复制给新建组合中包含其全部规格值的那一个（取交集最大的）。
+     *
+     * @param  array<int, int>  $specIds  失配变体的规格值 id（来自 pivot）
+     * @param  array<string, Model>  $created  新建组合指纹 => 变体
+     */
+    protected static function copyPricesToSuccessor(Model $variant, array $specIds, array $created): void
+    {
+        if ($created === [] || $specIds === []) {
+            return;
+        }
+
+        $successor = null;
+        $best = 0;
+
+        foreach ($created as $candidate) {
+            $candidateIds = $candidate->specs()->pluck('spec_id')->all();
+            $overlap = count(array_intersect($specIds, $candidateIds));
+
+            if ($overlap > $best && array_diff($specIds, $candidateIds) === []) {
+                $successor = $candidate;
+                $best = $overlap;
+            }
+        }
+
+        if ($successor === null) {
+            return;
+        }
+
+        foreach ($variant->prices()->get() as $price) {
+            $successor->prices()->create([
+                'currency' => $price->currency,
+                'field' => $price->field,
+                'amount' => $price->amount,
+            ]);
         }
     }
 
@@ -324,7 +393,7 @@ class ProductSpecService
             'variant' => [],
         ];
 
-        $variants = $product->variants()->with('specs')->get();
+        $variants = $product->variants()->with(['specs', 'product'])->get();
 
         // 主多规格：构建 主规格值 id => 变体 映射，用于回填规格值上的属性
         $variantBySpecId = [];
@@ -462,26 +531,24 @@ class ProductSpecService
     }
 
     /**
-     * 表单价格值 → MoneyCast 可接受的元值（空值兜底 0，避免命中 NOT NULL 约束）。
+     * 表单价格值 → Money（基准币种；空值兜底 0，避免命中 NOT NULL 约束）；已是 Money 的原样返回。
      */
-    protected static function normalizePrice(mixed $value): float
+    protected static function moneyOf(mixed $value, ?string $baseCurrency = null): Money
     {
-        return blank($value) ? 0.0 : (float) $value;
+        if ($value instanceof Money) {
+            return $value;
+        }
+
+        return blank($value)
+            ? sn_money()->fromMinor(0, $baseCurrency)
+            : sn_money()->fromDecimal((string) $value, $baseCurrency);
     }
 
     /**
-     * Money 对象/分 → 元字符串（两位小数）。
+     * Money → 元字符串（表单回填用）。
      */
     protected static function toDecimal(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-
-        if (is_object($value) && method_exists($value, 'formatByDecimal')) {
-            return $value->formatByDecimal();
-        }
-
-        return number_format((float) $value / 100, 2, '.', '');
+        return $value instanceof Money ? sn_money()->decimal($value) : null;
     }
 }

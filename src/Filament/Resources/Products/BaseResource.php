@@ -14,6 +14,7 @@ use Wsmallnews\Product\Enums\FormLayout;
 use Wsmallnews\Product\Filament\Resources\Products\Schemas\ProductForm;
 use Wsmallnews\Product\Filament\Resources\Products\Tables\ProductTable;
 use Wsmallnews\Product\Support\Utils;
+use Wsmallnews\Support\Features\Money\CurrencyResolver;
 use Wsmallnews\Support\Filament\Resources\Concerns\ScopedQueries;
 use Wsmallnews\Support\Filament\Resources\ResourceConfiguration;
 
@@ -74,7 +75,8 @@ abstract class BaseResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return ProductTable::configure($table);
+        // 面板没有站点上下文：币种从本资源注册的站点取（列表只展示站点默认币种的缓存价）
+        return ProductTable::configure($table, CurrencyResolver::forSite(static::getSite())['default']);
     }
 
     public static function getEloquentQuery(): Builder

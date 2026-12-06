@@ -29,15 +29,18 @@ use Wsmallnews\Support\Filament\Tables\ColumnComponents;
 
 class ProductTable
 {
-    public static function configure(Table $table): Table
+    /**
+     * @param  string|null  $baseCurrency  Currency the price columns are stored in (the site default); null reads the context default
+     */
+    public static function configure(Table $table, ?string $baseCurrency = null): Table
     {
         return $table
             ->columns([
                 static::IDColumn(),
                 static::productInfoColumn(),
                 static::categoriesColumn(),
-                // static::originalPriceColumn(),
-                // static::priceColumn(),
+                static::priceColumn(),
+                static::originalPriceColumn(),
                 // static::viewNumColumn(),
                 static::statusColumn(),
                 static::createdAtColumn(),
@@ -50,7 +53,7 @@ class ProductTable
             ->filters([
                 static::statusFilter(),
                 static::specTypeFilter(),
-                static::priceRangeFilter(),
+                static::priceRangeFilter($baseCurrency),
                 ...FilterComponents::createUpdateRangeFilter(),
                 TrashedFilter::make(),
             ])
@@ -120,24 +123,62 @@ class ProductTable
             ->toggleable();
     }
 
-    // protected static function originalPriceColumn(): Tables\Columns\TextColumn
-    // {
-    //     return Tables\Columns\TextColumn::make('original_price')
-    //         ->label('原价')
-    //         ->sortable()
-    //         ->alignLeft()
-    //         ->toggleable()
-    //         ->extraAttributes(['style' => 'text-decoration-line: line-through']);
-    // }
+    /**
+     * 售价列（主表缓存价，站点默认币种）。
+     *
+     * 币种由面板页所属站点决定（ColumnComponents 从 Livewire 页面的资源解析），
+     * 这里不再显式传汇率上下文的默认币种。
+     */
+    protected static function priceColumn(): Tables\Columns\TextColumn
+    {
+        return ColumnComponents::moneyColumn('price')
+            ->label(__('sn-product::product.product_resource.table.price'))
+            ->sortable()
+            ->alignLeft()
+            ->toggleable();
+    }
 
-    // protected static function priceColumn(): Tables\Columns\TextColumn
-    // {
-    //     return Tables\Columns\TextColumn::make('price')
-    //         ->label('售价')
-    //         ->sortable()
-    //         ->alignLeft()
-    //         ->toggleable();
-    // }
+    protected static function originalPriceColumn(): Tables\Columns\TextColumn
+    {
+        return ColumnComponents::moneyColumn('original_price')
+            ->label(__('sn-product::product.product_resource.table.original_price'))
+            ->sortable()
+            ->alignLeft()
+            ->placeholder('-')
+            ->toggleable()
+            ->extraAttributes(['style' => 'text-decoration-line: line-through']);
+    }
+
+    /**
+     * 价格区间（基准币种）：主表缓存价即站点默认币种金额，列表也只展示它，
+     * 其它币种的专属价在定价资源里维护，不参与这里的检索。
+     */
+    protected static function priceRangeFilter(?string $baseCurrency): Tables\Filters\Filter
+    {
+        return Tables\Filters\Filter::make('price_range')
+            ->label(__('sn-product::product.product_resource.filter.price_range'))
+            ->schema([
+                Schemas\Components\Group::make([
+                    Forms\Components\TextInput::make('price_start')
+                        ->label(__('sn-product::product.product_resource.filter.price_start'))
+                        ->numeric()
+                        ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
+                    Forms\Components\TextInput::make('price_end')
+                        ->label(__('sn-product::product.product_resource.filter.price_end'))
+                        ->numeric()
+                        ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
+                ])->columns(2),
+            ])
+            ->query(fn (Builder $query, array $data): Builder => $query
+                ->when($data['price_start'], fn (Builder $query, string $value): Builder => $query->where('price', '>=', static::rangeMinor($value, $baseCurrency)))
+                ->when($data['price_end'], fn (Builder $query, string $value): Builder => $query->where('price', '<=', static::rangeMinor($value, $baseCurrency))));
+    }
+
+    /** Range bound → minor units of the base currency stored in the price columns. */
+    protected static function rangeMinor(string $decimal, ?string $baseCurrency): int
+    {
+        return sn_money()->minor(sn_money()->fromDecimal($decimal, $baseCurrency));
+    }
 
     // protected static function viewNumColumn(): Tables\Columns\TextColumn
     // {
@@ -185,34 +226,5 @@ class ProductTable
         return Tables\Filters\SelectFilter::make('spec_type')
             ->label(__('sn-product::product.product_resource.filter.spec_type'))
             ->options(ProductSpecType::class);
-    }
-
-    protected static function priceRangeFilter(): Tables\Filters\Filter
-    {
-        return Tables\Filters\Filter::make('price_range')
-            ->label('价格区间')
-            ->schema([
-                Schemas\Components\Group::make([
-                    Forms\Components\TextInput::make('price_start')
-                        ->label('最低价')
-                        ->numeric()
-                        ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
-                    Forms\Components\TextInput::make('price_end')
-                        ->label('最高价')
-                        ->numeric()
-                        ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
-                ])->columns(2),
-            ])
-            ->query(function (Builder $query, array $data): Builder {
-                return $query
-                    ->when(
-                        $data['price_start'],
-                        fn (Builder $query, string $priceStart): Builder => $query->where('price', '>=', round((float) $priceStart * 100)),
-                    )
-                    ->when(
-                        $data['price_end'],
-                        fn (Builder $query, string $priceEnd): Builder => $query->where('price', '<=', round((float) $priceEnd * 100)),
-                    );
-            });
     }
 }

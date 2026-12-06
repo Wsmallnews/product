@@ -6,11 +6,13 @@ use Filament\Forms\Components\TextInput;
 use Livewire\Component;
 use Wsmallnews\Media\Filament\Forms\MediaPicker;
 use Wsmallnews\Product\Support\Utils;
+use Wsmallnews\Support\Filament\Forms\FormComponents;
 
 /**
  * 规格表单的变体属性字段（规格组合、主多规格的主规格值、单规格平铺字段共用）。
  *
- * 价格在表单中为元，保存时由 ProductSpecService 转换。
+ * 价格字段经 FormComponents::money()：按真实金额输入、带币种符号、限制币种小数位；
+ * 价格是站点默认货币的金额（页面已绑定站点），其他币种的专属价在「商品多币种定价」中设置。
  */
 class ProductSpecFields
 {
@@ -35,11 +37,9 @@ class ProductSpecFields
 
     public static function price(string $name): TextInput
     {
-        return TextInput::make($name)
+        return FormComponents::money($name)
             ->label(__('sn-product::product.spec_form.columns.price'))
-            ->placeholder('0.00')
-            ->numeric()
-            ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']);
+            ->placeholder('0.00');
     }
 
     public static function stock(string $name): TextInput

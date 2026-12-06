@@ -8,13 +8,19 @@ use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Support\Casts\ImplodeCast;
 use Wsmallnews\Support\Casts\MoneyCast;
+use Wsmallnews\Support\Models\Concerns\HasPrices;
 use Wsmallnews\Support\Models\SupportModel;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
+/**
+ * A sellable combination of spec values. It is the pricing subject: its price columns hold the
+ * site default currency amount, currency-specific prices live in sn_prices (HasPrices).
+ */
 class Variant extends SupportModel
 {
-    protected $table = 'sn_product_variants';
+    use HasPrices;
 
-    protected $guarded = [];
+    protected $table = 'sn_product_variants';
 
     protected $casts = [
         'product_spec_text' => ImplodeCast::class,
@@ -45,5 +51,13 @@ class Variant extends SupportModel
     public function specs(): BelongsToMany
     {
         return $this->belongsToMany(Spec::class, 'sn_product_spec_variants', 'variant_id', 'spec_id');
+    }
+
+    /**
+     * 归属租户：面板启用租户时，Filament 的创建钩子按此关系自动关联。
+     */
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(SupportUtils::getTenantModel());
     }
 }

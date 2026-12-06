@@ -4,6 +4,8 @@ namespace Wsmallnews\Product\Filament\Resources\Extras\Schemas;
 
 use Filament\Actions\Action;
 use Filament\Forms;
+use Filament\Forms\Components\Field;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Schemas;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
@@ -67,6 +69,7 @@ class ExtraForm
 
     /**
      * 选项行字段（价格 / 永久上下架 / 售罄至 / 数量上下限）。
+     * 选项价格是站点默认货币的金额；其他币种的专属价在「附加项多币种定价」中设置。
      */
     public static function optionFields(): array
     {
@@ -89,7 +92,7 @@ class ExtraForm
     /**
      * 选项行的 schema 字段（与表列同源，保证顺序与数量对齐）。
      *
-     * @return array<int, \Filament\Forms\Components\Field>
+     * @return array<int, Field>
      */
     protected static function optionRowFields(bool $withLimits): array
     {
@@ -98,12 +101,10 @@ class ExtraForm
                 ->label(__('sn-product::product.extra_form.option_name'))
                 ->required(),
 
-            Forms\Components\TextInput::make('price')
+            FormComponents::money('price')
                 ->label(__('sn-product::product.extra_form.option_price'))
                 ->helperText(__('sn-product::product.extra_form.option_price_helper'))
-                ->numeric()
-                ->prefix('￥')
-                ->rules(['regex:/^\d{1,8}(\.\d{0,2})?$/']),
+                ->required(),
 
             Forms\Components\Select::make('status')
                 ->label(__('sn-product::product.extra_form.option_status'))
@@ -144,17 +145,17 @@ class ExtraForm
     /**
      * 选项表的表列（与 schema 字段同源，保证顺序与数量对齐）。
      *
-     * @return array<int, \Filament\Forms\Components\Repeater\TableColumn>
+     * @return array<int, TableColumn>
      */
     protected static function optionTableColumns(bool $withLimits): array
     {
         $columns = [
-            Forms\Components\Repeater\TableColumn::make(__('sn-product::product.extra_form.option_name')),
+            TableColumn::make(__('sn-product::product.extra_form.option_name')),
             FormComponents::hintedTableColumn(
                 __('sn-product::product.extra_form.option_price'),
                 __('sn-product::product.extra_form.option_price_helper'),
             )->width('8rem'),
-            Forms\Components\Repeater\TableColumn::make(__('sn-product::product.extra_form.option_status'))->width('9rem'),
+            TableColumn::make(__('sn-product::product.extra_form.option_status'))->width('9rem'),
             FormComponents::hintedTableColumn(
                 __('sn-product::product.extra_form.sold_out_until'),
                 __('sn-product::product.extra_form.sold_out_until_helper'),
