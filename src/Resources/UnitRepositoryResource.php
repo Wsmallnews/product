@@ -7,23 +7,34 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Wsmallnews\Product\Models\UnitRepository;
 use Wsmallnews\Product\Resources\UnitRepositoryResource\Pages;
-use Wsmallnews\Product\Resources\UnitRepositoryResource\RelationManagers;
-use Wsmallnews\Support\Filament\Resources\SupportResource;
 
-class UnitRepositoryResource extends SupportResource
+class UnitRepositoryResource extends Resource
 {
     protected static ?string $model = UnitRepository::class;
 
+    /** This legacy resource has no panel registration; it writes the module's main partition. */
+    public static function getModuleId(): ?string
+    {
+        return 'sn-product';
+    }
+
+    public static function getPartition(): string
+    {
+        return 'main';
+    }
+
     protected static ?string $navigationGroup = '产品管理';
+
     protected static ?string $navigationLabel = '单位库';
+
     protected static ?string $navigationIcon = 'heroicon-c-rectangle-stack';
 
     protected static ?string $recordTitleAttribute = 'name';
 
     protected static ?string $modelLabel = '单位';
+
     protected static ?string $pluralModelLabel = '单位库';
 
     protected static ?string $slug = '/products/unit-repositories';

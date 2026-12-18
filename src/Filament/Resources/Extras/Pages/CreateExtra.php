@@ -4,11 +4,11 @@ namespace Wsmallnews\Product\Filament\Resources\Extras\Pages;
 
 use Filament\Resources\Pages\CreateRecord;
 use Wsmallnews\Product\Filament\Resources\Extras\ExtraResource;
-use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceDataSpace;
 
 class CreateExtra extends CreateRecord
 {
-    use ForwardsResourceScope;
+    use ForwardsResourceDataSpace;
 
     protected static string $resource = ExtraResource::class;
 
@@ -18,7 +18,7 @@ class CreateExtra extends CreateRecord
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        // 组行落消费模块 scopeable（选项行随 children 关联继承库归属，scope 留空）
-        return array_merge($data, $this->getScopeable());
+        // 组行落当前资源数据空间（选项行随 children 关联继承库归属，数据空间留空）
+        return array_merge($data, $this->getDataSpace());
     }
 }

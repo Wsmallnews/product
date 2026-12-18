@@ -4,7 +4,7 @@ namespace Wsmallnews\Product\Pipes\Check;
 
 use Closure;
 use Wsmallnews\Order\Contracts\Pipes\CheckPipeInterface;
-use Wsmallnews\Order\Exceptions\OrderCreateException;
+use Wsmallnews\Order\Exceptions\OrderFlowException;
 use Wsmallnews\Order\OrderRocket;
 use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\ProductStockType;
@@ -22,7 +22,7 @@ class Product implements CheckPipeInterface
         $relateItems = $rocket->getRelateItems();
 
         if (count($relateItems) === 0) {
-            throw (new OrderCreateException(__('sn-product::product.pipes.empty_items')))
+            throw (new OrderFlowException(__('sn-product::product.pipes.empty_items')))
                 ->setRocket($rocket);
         }
 
@@ -41,7 +41,7 @@ class Product implements CheckPipeInterface
 
             // 库存型商品：库存小于购买数量（按基础库存数量口径）
             if ($product->stock_type === ProductStockType::Stock && $currentVariant->stock < $buyInfo['relate_stock_num']) {
-                throw (new OrderCreateException(__('sn-product::product.pipes.stock_not_enough', ['title' => $product->title])))
+                throw (new OrderFlowException(__('sn-product::product.pipes.stock_not_enough', ['title' => $product->title])))
                     ->setRocket($rocket);
             }
         }

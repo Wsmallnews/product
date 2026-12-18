@@ -5,11 +5,11 @@ namespace Wsmallnews\Product\Resources\UnitRepositoryResource\Pages;
 use Filament\Actions;
 use Filament\Resources\Pages\ManageRecords;
 use Wsmallnews\Product\Resources\UnitRepositoryResource;
-use Wsmallnews\Support\Traits\Resources\Pages\CanScopeable;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceDataSpace;
 
 class ManageUnitRepositories extends ManageRecords
 {
-    use CanScopeable;
+    use ForwardsResourceDataSpace;
 
     protected static string $resource = UnitRepositoryResource::class;
 
@@ -18,9 +18,8 @@ class ManageUnitRepositories extends ManageRecords
         return [
             Actions\CreateAction::make()
                 ->mutateFormDataUsing(function (array $data): array {
-                    $data = $this->fillScopeable($data);
-                    return $data;
-                })
+                    return array_merge($data, $this->getDataSpace());
+                }),
         ];
     }
 }

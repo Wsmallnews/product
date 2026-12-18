@@ -27,7 +27,7 @@ class Product implements CalcPipeInterface
             $num = (int) $buyInfo['relate_num'];
 
             $pricing = app(Pricing::class);
-            $currency = $pricing->currency();
+            $currency = $rocket->getCurrency();
 
             // 单价（分，报价币种）：划线原价空回落现价
             $quote = $pricing->variant($currentVariant, $currency);

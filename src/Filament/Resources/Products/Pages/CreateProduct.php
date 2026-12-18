@@ -9,11 +9,11 @@ use Wsmallnews\Product\Filament\Resources\Products\ProductResource;
 use Wsmallnews\Product\Support\ExtraItemService;
 use Wsmallnews\Product\Support\ProductSpecService;
 use Wsmallnews\Support\Features\Money\CurrencyResolver;
-use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceScope;
+use Wsmallnews\Support\Filament\Resources\Concerns\Pages\ForwardsResourceDataSpace;
 
 class CreateProduct extends CreateRecord
 {
-    use ForwardsResourceScope;
+    use ForwardsResourceDataSpace;
 
     protected static string $resource = ProductResource::class;
 
@@ -25,8 +25,8 @@ class CreateProduct extends CreateRecord
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        // 合并 scopeinfo 参数
-        $data = array_merge($data, static::getScopeable());
+        // 合并数据空间参数
+        $data = array_merge($data, static::getDataSpace());
 
         // 合并 publisher 参数
         $admin = Filament::auth()->user();
@@ -53,8 +53,8 @@ class CreateProduct extends CreateRecord
         // 而 rawState 始终保留完整表单数据（文件已在 create() 的 getState() 阶段落盘）
         $state = $this->form->getRawState();
 
-        // rawState 是脱水前的十进制串：币种必须取本资源所属站点（面板自身没有站点上下文）
-        $baseCurrency = CurrencyResolver::forSite(static::getSite())['default'];
+        // rawState 是脱水前的十进制串：币种取当前 panel 站点
+        $baseCurrency = app(CurrencyResolver::class)->default();
 
         ProductSpecService::save($this->getRecord(), $state, $baseCurrency);
         ExtraItemService::save($this->getRecord(), $state, $baseCurrency);

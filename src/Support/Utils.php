@@ -19,7 +19,7 @@ class Utils
      */
     public static function getConfig(?string $name = null, mixed $default = null): mixed
     {
-        $config = config('sn-product');
+        $config = config('sn.product');
 
         return $name ? (data_get($config, $name) ?? $default) : $config;
     }
@@ -105,13 +105,4 @@ class Utils
         return self::getModel('extra_item');
     }
 
-    /**
-     * Get file directory path with optional type and date.
-     *
-     * @param  string|null  $type  Directory type
-     */
-    public static function getFileDirectory(?string $type = null): string
-    {
-        return self::getConfig('file_directory', 'sn/product/') . ($type ? $type . '/' : '') . date('Ymd');
-    }
 }

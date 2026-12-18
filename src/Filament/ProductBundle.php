@@ -13,14 +13,14 @@ use Wsmallnews\Support\Filament\Resources\ResourceBundle;
  * The product package's panel components, registered as one unit by the
  * site-owning plugin:
  *
- *     ShopPlugin::make()->site('main', ...)->bundle(ProductBundle::make());
- *     ShopPlugin::make()->site('main', ...)->bundle(ProductBundle::make()->suffix('product'));
- *     ShopPlugin::make()->site('main', ...)->bundle(ProductBundle::make()->except([ExtraResource::class]));
- *     ShopPlugin::make()->site('main', ...)->bundle(ProductBundle::make()->except([CategoryPage::class => 'shop-tree']));
+ *     ShopPlugin::make()->frontend()->bundle(ProductBundle::make());
+ *     ShopPlugin::make()->frontend()->bundle(ProductBundle::make()->partition('product'));
+ *     ShopPlugin::make()->frontend()->bundle(ProductBundle::make()->except([ExtraResource::class]));
+ *     ShopPlugin::make()->frontend()->bundle(ProductBundle::make()->except([CategoryPage::class => 'shop-tree']));
  *
  * The category tree the product form picks from is part of the bundle (the
  * category package's management page), so it lives in the same partition as
- * the products and follows the bundle suffix. A consumer that already runs
+ * the products and follows the bundle partition. A consumer that already runs
  * its own tree excludes the page and re-routes the relation to that partition.
  *
  * The product package owns no site, so it registers nothing by itself.

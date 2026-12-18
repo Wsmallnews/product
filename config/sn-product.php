@@ -51,19 +51,6 @@ return [
     ],
 
     /**
-     * Panel register
-     *
-     * 本包组件消费 scope：引入必须声明 scopeable（默认 [pluginId, 0]，子 scope 用 scope_suffix）。
-     *
-     * 资源清单（默认注释，解开即注册；本项目由 shop 原生直构注入，见 AdminPanelProvider）。
-     */
-
-    /**
-     * File base directory (only used by filament default upload component (Forms\Components\FileUpload))
-     */
-    'file_directory' => 'sn/product/',
-
-    /**
      * 内容表单配置（FormComponents::contentTypeGroup）
      * types: 允许的内容类型；default_type: 默认内容类型
      */

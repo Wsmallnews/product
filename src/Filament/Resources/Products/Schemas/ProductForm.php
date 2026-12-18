@@ -26,8 +26,9 @@ use Wsmallnews\Product\Enums\ProductStatus;
 use Wsmallnews\Product\Enums\ProductStockType;
 use Wsmallnews\Product\Support\Utils;
 use Wsmallnews\Support\Facades\ScheduledTask;
-use Wsmallnews\Support\Features\Money\PanelCurrency;
+use Wsmallnews\Support\Features\Money\CurrencyResolver;
 use Wsmallnews\Support\Filament\Forms\FormComponents;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 class ProductForm
 {
@@ -313,8 +314,8 @@ class ProductForm
 
                                     return $extraModel::create([
                                         'team_id' => $group?->team_id,
-                                        'scope_type' => $group?->scope_type,
-                                        'scope_id' => (int) ($group?->scope_id ?? 0),
+                                        'site' => $group?->site,
+                                        'partition' => (string) ($group?->partition ?? 'main'),
                                         'parent_id' => (int) $get('../../group_id'),
                                         'name' => $data['name'],
                                         'price' => $data['price'],
@@ -351,7 +352,7 @@ class ProductForm
     }
 
     /**
-     * 附加项库查询：限定在「附加项」关联分区（getRelatedScopeable('extras')，
+     * 附加项库查询：限定在「附加项」关联分区（getRelatedPartition('extras')，
      * 分区随资源注册走，product 包不假设附加项注册在哪）。
      */
     protected static function extraQuery(Component $livewire, bool $withTrashed = false): Builder
@@ -360,7 +361,7 @@ class ProductForm
 
         return $extraModel::query()
             ->when($withTrashed, fn (Builder $query): Builder => $query->withTrashed())
-            ->forScopeable($livewire::getRelatedScopeable('extras'));
+            ->siteContext($livewire::getRelatedPartition('extras'));
     }
 
     /**
@@ -400,11 +401,11 @@ class ProductForm
     }
 
     /**
-     * 面板页所属站点的默认币种；不在资源页时回落汇率上下文的默认币种。
+     * 面板页所属站点的默认币种。
      */
-    protected static function panelCurrency(Component $livewire): string
+    protected static function panelCurrency(): string
     {
-        return PanelCurrency::of($livewire) ?? sn_money()->defaultCurrency();
+        return app(CurrencyResolver::class)->default();
     }
 
     /**
@@ -414,7 +415,7 @@ class ProductForm
     {
         return $amount === null
             ? '—'
-            : sn_money()->format(sn_money()->fromMinor((int) $amount, static::panelCurrency($livewire)));
+            : sn_money()->format(sn_money()->fromMinor((int) $amount, static::panelCurrency()));
     }
 
     /**
@@ -426,7 +427,7 @@ class ProductForm
             FormComponents::contentTypeGroup(
                 types: Utils::getConfig('contents.product.types'),
                 defaultType: Utils::getConfig('contents.product.default_type'),
-                directory: Utils::getFileDirectory('contents'),
+                directory: SupportUtils::getFileDirectory('product/contents'),
                 label: '商品详情'
             )->columnSpanFull(),
         ];
@@ -457,7 +458,7 @@ class ProductForm
 
     /**
      * 商品分类（多对多）：分类树由 ProductBundle 内的 CategoryPage 承载，与商品同分区，
-     * 经 getRelatedScopeable('categories') 取数；使用方排除分类页时关联改道到它自己的分区。
+     * 经 getRelatedPartition('categories') 取数；使用方排除分类页时关联改道到它自己的分区。
      */
     public static function categoriesField(): SelectTree
     {
@@ -468,9 +469,9 @@ class ProductForm
                 titleAttribute: 'name',
                 parentAttribute: 'parent_id',
                 modifyQueryUsing: fn (Builder $query, Component $livewire): Builder => $query
-                    ->forScopeable($livewire::getRelatedScopeable('categories')),
+                    ->siteContext($livewire::getRelatedPartition('categories')),
                 modifyChildQueryUsing: fn (Builder $query, Component $livewire): Builder => $query
-                    ->forScopeable($livewire::getRelatedScopeable('categories')),
+                    ->siteContext($livewire::getRelatedPartition('categories')),
             )
             ->searchable()
             ->enableBranchNode()
@@ -503,7 +504,7 @@ class ProductForm
         return MediaPicker::make('image')
             ->label('产品主图')
             // 落盘目录（Filament 原生上传与 media 管道共用；日期由 getFileDirectory 补齐）
-            ->directory(Utils::getFileDirectory('products'))
+            ->directory(SupportUtils::getFileDirectory('product/products'))
             ->acceptImages()
             ->ratio(1)
             ->required();
@@ -515,7 +516,7 @@ class ProductForm
     public static function imagesField(): Repeater
     {
         return MediaFormComponents::groupedMediaGallery('images', '产品轮播图', fn (MediaPicker $picker): MediaPicker => $picker
-            ->directory(Utils::getFileDirectory('products'))
+            ->directory(SupportUtils::getFileDirectory('product/products'))
             ->acceptImages()
             ->ratio(1)
             ->triggerSize(96));

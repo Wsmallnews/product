@@ -75,8 +75,8 @@ abstract class BaseResource extends Resource
 
     public static function table(Table $table): Table
     {
-        // 面板没有站点上下文：币种从本资源注册的站点取（列表只展示站点默认币种的缓存价）
-        return ProductTable::configure($table, CurrencyResolver::forSite(static::getSite())['default']);
+        // 站点币种来自当前 panel 的站点上下文（列表只展示站点默认币种的缓存价）
+        return ProductTable::configure($table, app(CurrencyResolver::class)->default());
     }
 
     public static function getEloquentQuery(): Builder

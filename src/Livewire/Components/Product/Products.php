@@ -36,7 +36,7 @@ class Products extends Base
         // 内容型排序：order_column desc（新 = 大），与后台默认排序一致
         // 主图从 image JSON 列经 MediaValue 解析（mainImageUrl），无需预加载媒体关系
         $query = Utils::getProductModel()::query()
-            ->forScopeable($this->getScopeable())
+            ->siteContext($this->partition())
             ->up()
             // 列表价 = 最低可售变体在展示币种下的报价（variants.prices 预加载避免逐个反查专属价）
             ->with(['variants' => fn ($variants) => $variants->where('status', VariantStatus::Up), 'variants.prices'])
@@ -67,7 +67,7 @@ class Products extends Base
     {
         return md5(serialize([
             'customRoutes' => $this->customRoutes,
-            ...$this->getScopeable(),
+            ...['site' => $this->siteKey(), 'partition' => $this->partition()],
         ]));
     }
 }

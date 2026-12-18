@@ -2,14 +2,11 @@
 
 namespace Wsmallnews\Product\Resources\Traits;
 
-use Closure;
 use Filament\Facades\Filament;
-use Wsmallnews\Product\ProductPlugin;
 use Illuminate\Support\Str;
 
 trait SetResourceTraitTrait
 {
-
     public static function getModelLabel(): string
     {
         return self::currentPlugin()->getLabel(self::currentResourceName());
@@ -19,10 +16,11 @@ trait SetResourceTraitTrait
     {
         return self::currentPlugin()->getPluralLabel(self::currentResourceName());
     }
-    
+
     public static function getSlug(): string
     {
         $slug = self::currentPlugin()->getSlug(self::currentResourceName());
+
         return filled($slug) ? $slug : parent::getSlug();
     }
 
@@ -52,7 +50,6 @@ trait SetResourceTraitTrait
             number_format(static::getModel()::count()) : null;
     }
 
-
     /**
      * 当前插件
      *
@@ -67,7 +64,7 @@ trait SetResourceTraitTrait
 
     /**
      * 当前资源名称
-     * 
+     *
      * @return string
      */
     protected static function currentResourceName()

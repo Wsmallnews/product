@@ -5,8 +5,8 @@ namespace Wsmallnews\Product\Filament\Resources\Products\Schemas;
 use Filament\Forms\Components\TextInput;
 use Livewire\Component;
 use Wsmallnews\Media\Filament\Forms\MediaPicker;
-use Wsmallnews\Product\Support\Utils;
 use Wsmallnews\Support\Filament\Forms\FormComponents;
+use Wsmallnews\Support\Support\Utils as SupportUtils;
 
 /**
  * 规格表单的变体属性字段（规格组合、主多规格的主规格值、单规格平铺字段共用）。
@@ -26,7 +26,7 @@ class ProductSpecFields
     {
         return MediaPicker::make($name)
             ->label(__('sn-product::product.spec_form.columns.image'))
-            ->directory(Utils::getFileDirectory('products/specs'))
+            ->directory(SupportUtils::getFileDirectory('product/products/specs'))
             ->acceptImages()
             ->ratio(1)
             ->storePath()

@@ -4,7 +4,7 @@ namespace Wsmallnews\Product\Pipes\Fetch;
 
 use Closure;
 use Wsmallnews\Order\Contracts\Pipes\FetchPipeInterface;
-use Wsmallnews\Order\Exceptions\OrderCreateException;
+use Wsmallnews\Order\Exceptions\OrderFlowException;
 use Wsmallnews\Order\OrderRocket;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Product\Models\Product as ProductModel;
@@ -19,8 +19,8 @@ class Product implements FetchPipeInterface
 {
     public function fetch(OrderRocket $rocket, Closure $next): OrderRocket
     {
-        // 数据空间由 order 在下单入口整体绑定并校验（OrderCreate::forScopeable），管道内必然可取
-        $scopeable = $rocket->getScopeable();
+        // The data space is bound and validated once by the order entry (OrderFlow::forDataSpace), so it is always present here.
+        $dataSpace = $rocket->getDataSpace();
 
         $relateItems = $rocket->getRelateItems();
 
@@ -28,7 +28,7 @@ class Product implements FetchPipeInterface
             // 可购买态与详情页同口径：上架 + 隐藏（隐藏 = 不列表展示，直达链接可买）
             $product = ProductModel::query()
                 ->purchasable()
-                ->forScopeable($scopeable)
+                ->forSite($dataSpace['site'], $dataSpace['partition'])
                 ->with(['variants', 'extraItems.extra.parent'])
                 ->findOrFail($buyInfo['product_id'] ?? 0);
 
@@ -47,7 +47,7 @@ class Product implements FetchPipeInterface
                 ->first(fn ($variant) => $variant->id === $productVariantId && $variant->status === VariantStatus::Up);
 
             if (blank($buyInfo['current_variant'])) {
-                throw (new OrderCreateException(__('sn-product::product.pipes.variant_not_found')))
+                throw (new OrderFlowException(__('sn-product::product.pipes.variant_not_found')))
                     ->setRocket($rocket);
             }
         }

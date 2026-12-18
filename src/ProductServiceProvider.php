@@ -21,6 +21,7 @@ use Wsmallnews\Product\Models\ExtraItem as ExtraItemModel;
 use Wsmallnews\Product\Models\Product as ProductModel;
 use Wsmallnews\Product\Models\Spec as SpecModel;
 use Wsmallnews\Product\Models\Variant as VariantModel;
+use Wsmallnews\Support\Concerns\RegistersSnConfig;
 use Wsmallnews\Support\Exceptions\InvalidSiteException;
 use Wsmallnews\Support\Facades\PriceableRegistry;
 use Wsmallnews\Support\Facades\ScheduledTask;
@@ -34,6 +35,8 @@ use Wsmallnews\Support\Features\Site\SiteRegistry;
 
 class ProductServiceProvider extends PackageServiceProvider
 {
+    use RegistersSnConfig;
+
     public static string $name = 'sn-product';
 
     public static string $viewNamespace = 'sn-product';
@@ -42,7 +45,6 @@ class ProductServiceProvider extends PackageServiceProvider
     {
         $package->name(static::$name)
             ->hasCommands($this->getCommands())
-            ->hasConfigFile()
             ->hasMigrations($this->getMigrations())
             ->hasTranslations()
             ->hasViews(static::$viewNamespace);
@@ -50,6 +52,7 @@ class ProductServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
+        $this->registerSnConfig();
         // 模块身份登记（ModuleRegistry 单一事实源：类反查/存在性校验/插件实例）
         ModuleRegistry::register(new Module(
             id: static::$name,
@@ -182,8 +185,8 @@ class ProductServiceProvider extends PackageServiceProvider
                     $product = $task->schedulable;
 
                     // The amount belongs to the product's own site, not to whatever context the
-                    // scheduler runs in: resolve it from the row's scope pair.
-                    $site = app(SiteRegistry::class)->siteOfScope((string) $product->scope_type, (int) $product->scope_id);
+                    // scheduler runs in: resolve it from the row's site column.
+                    $site = app(SiteRegistry::class)->get((string) $product->site);
 
                     if ($site === null) {
                         throw InvalidSiteException::noCurrentSite('scheduled price change of [' . $product->getKey() . ']');

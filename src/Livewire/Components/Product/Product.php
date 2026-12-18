@@ -130,7 +130,7 @@ class Product extends Base
         $query = Utils::getProductModel()::query()
             // 可售状态：上架 + 隐藏（隐藏 = 不列表展示，直达链接可买）
             ->purchasable()
-            ->forScopeable($this->getScopeable())
+            ->siteContext($this->partition())
             ->with([
                 // 主图/轮播从 image / images JSON 列经 MediaValue 解析，无需预加载媒体关系
                 'content',
