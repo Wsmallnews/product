@@ -3,8 +3,8 @@
     use function Filament\Support\generate_href_html;
 @endphp
 
-{{-- 产品卡片网格：行式列表型的分页容器（class 透传 @container，网格列数按容器宽度自适应） --}}
-<x-sn-support::paginators.container :page-type="$pageType" :page-info="$pageInfo" :paginator-link="$paginatorLink" :page-name="$pageName" class="@container">
+{{-- 产品卡片网格：网格列数按容器宽度自适应（@container 经 class 透传给分页组件） --}}
+<x-sn-support::pagination :pagination="$pagination" class="@container">
     @php
         $url = fn ($product) => $this->getDetailUrl($product);
     @endphp
@@ -21,7 +21,7 @@
                 @php
                     $detailUrl = $url($product);
                 @endphp
-                <div class="sn-container group flex flex-col rounded-md overflow-hidden sn-hover">
+                <div wire:key="sn-product-{{ $product->id }}" class="sn-container group flex flex-col rounded-md overflow-hidden sn-hover">
                     @if ($detailUrl)
                         <a {{ generate_href_html($detailUrl) }} class="w-full flex flex-col grow">
                     @else
@@ -63,4 +63,4 @@
             @endforeach
         </div>
     @endif
-</x-sn-support::paginators.container>
+</x-sn-support::pagination>

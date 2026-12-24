@@ -2,7 +2,6 @@
 
 namespace Wsmallnews\Product\Livewire\Components\Product;
 
-use Illuminate\Support\Collection;
 use Livewire\WithoutUrlPagination;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Product\Livewire\Components\Base;
@@ -19,18 +18,6 @@ class Products extends Base
     use HasCustomRoutes;
     use WithoutUrlPagination;
 
-    public Collection $products;
-
-    public function mount()
-    {
-        $this->products = $this->products ?? collect([]);
-    }
-
-    protected function getCurrents()
-    {
-        return $this->products;
-    }
-
     public function render()
     {
         // 内容型排序：order_column desc（新 = 大），与后台默认排序一致
@@ -43,16 +30,18 @@ class Products extends Base
             ->orderBy('order_column', 'desc')
             ->orderBy('id', 'desc');
 
-        $this->products = $this->withPagination($query, $this->getFingerprint());
+        $pagination = $this->snPaginate($query);
+        $products = $pagination->items;
 
         // 列表循环读主图：一次 whereIn 预热 path → media 缓存，渲染期零反查
-        media_resolve($this->products, ['image']);
+        media_resolve($products, ['image']);
 
         $pricing = app(Pricing::class);
 
         return view('sn-product::livewire.components.product.products', [
-            'paginatorLink' => $this->links,
-            'displayPrices' => $this->products->mapWithKeys(fn ($product): array => [
+            'products' => $products,
+            'pagination' => $pagination,
+            'displayPrices' => $products->mapWithKeys(fn ($product): array => [
                 $product->id => $pricing->money($pricing->product($product)),
             ])->all(),
         ]);
@@ -61,13 +50,5 @@ class Products extends Base
     public function getDetailUrl($product): ?string
     {
         return $this->routeUrl('detail', ['id' => $product->id]);
-    }
-
-    protected function getFingerprint(): string
-    {
-        return md5(serialize([
-            'customRoutes' => $this->customRoutes,
-            ...['site' => $this->siteKey(), 'partition' => $this->partition()],
-        ]));
     }
 }
