@@ -104,5 +104,4 @@ class Utils
     {
         return self::getModel('extra_item');
     }
-
 }

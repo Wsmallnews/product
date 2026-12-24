@@ -29,7 +29,7 @@
         "wsmallnews/category": "^1.0",
         "wsmallnews/media": "^1.0",
         "wsmallnews/order": "^1.0",
-        "wsmallnews/preference": "^1.0",
+        "wsmallnews/preference": "^2.0",
         "wsmallnews/support": "^1.0"
     },
     "require-dev": {
