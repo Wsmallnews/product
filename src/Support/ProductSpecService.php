@@ -49,19 +49,17 @@ class ProductSpecService
     {
         $specType = static::typeOf($product);
 
-        DB::transaction(function () use ($product, $data, $specType, $baseCurrency): void {
-            $synced = static::diffSyncSpecs($product, $data, $specType);
+        $synced = static::diffSyncSpecs($product, $data, $specType);
 
-            static::diffSyncVariants($product, $data, $specType, $synced, $baseCurrency);
+        static::diffSyncVariants($product, $data, $specType, $synced, $baseCurrency);
 
-            // 同步主表价格 = 最低变体价格（站点默认货币下的 Money），划线价取该变体的
-            $cheapest = $product->variants()->reorder()->orderBy('price')->first();
+        // 同步主表价格 = 最低变体价格（站点默认货币下的 Money），划线价取该变体的
+        $cheapest = $product->variants()->reorder()->orderBy('price')->first();
 
-            $product->forceFill([
-                'price' => $cheapest === null ? sn_money()->fromMinor(0, $baseCurrency) : $cheapest->price,
-                'original_price' => $cheapest?->original_price,
-            ])->saveQuietly();
-        });
+        $product->forceFill([
+            'price' => $cheapest === null ? sn_money()->fromMinor(0, $baseCurrency) : $cheapest->price,
+            'original_price' => $cheapest?->original_price,
+        ])->saveQuietly();
     }
 
     /**
