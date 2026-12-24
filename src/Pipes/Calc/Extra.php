@@ -4,15 +4,11 @@ namespace Wsmallnews\Product\Pipes\Calc;
 
 use Closure;
 use Wsmallnews\Order\Contracts\Pipes\CalcPipeInterface;
+use Wsmallnews\Order\Features\Fee\FeeLine;
 use Wsmallnews\Order\OrderRocket;
-use Wsmallnews\Order\Support\FieldInfo;
 use Wsmallnews\Product\Support\ExtraManager;
 
-/**
- * 附加项计价管道（整数分口径）：单份加价 × 商品数量，累计进 relate 单价/小计与订单级 radar。
- *
- * 须排在 Calc/Product 之后（在其单价/小计基础上累加）。
- */
+/** 附加项计价管道：单份加价 × 数量，产出附加项单价与订单级附加费用树。 */
 class Extra implements CalcPipeInterface
 {
     public function calc(OrderRocket $rocket, Closure $next): OrderRocket
@@ -20,54 +16,53 @@ class Extra implements CalcPipeInterface
         $relateItems = $rocket->getRelateItems();
         $manager = new ExtraManager;
 
+        $originalChildren = [];
+        $extraChildren = [];
+        $totalOriginalExtraAmount = 0;
+        $totalExtraAmount = 0;
+
         foreach ($relateItems as $key => &$buyInfo) {
             if (empty($buyInfo['buy_extras'])) {
-                continue;       // 未选附加项，跳过计价
+                continue;
             }
 
             $num = (int) $buyInfo['relate_num'];
-
-            // 单份加价（分）与展示文本（珍珠×2）
             [$extraPrice, $extraTexts] = $manager->buyCalc($buyInfo['buy_extras']);
-
-            // 总价 = 单份加价 × 商品数量
             $extraAmount = $extraPrice * $num;
 
-            // 订单级累计（分）
-            $rocket->radarAdditionMinor('relate_original_amount', $extraAmount);
-            $rocket->radarAdditionMinor('relate_amount', $extraAmount);
+            $buyInfo['relate_original_price'] += $extraPrice;
+            $buyInfo['relate_price'] += $extraPrice;
 
-            // 单价与总价快照（分）
             $buyInfo['original_extra_price'] = $extraPrice;
             $buyInfo['extra_price'] = $extraPrice;
             $buyInfo['original_extra_amount'] = $extraAmount;
             $buyInfo['extra_amount'] = $extraAmount;
-            $buyInfo['relate_original_price'] += $extraPrice;
-            $buyInfo['relate_price'] += $extraPrice;
-            $buyInfo['relate_original_amount'] += $extraAmount;
-            $buyInfo['relate_amount'] += $extraAmount;
-
-            // 费用字段集（分，落库口径）与展示字段集（FieldInfo 翻译键）
-            $buyInfo['original_amount_fields']['original_extra_amount'] = $extraAmount;
-            $buyInfo['amount_fields']['extra_amount'] = $extraAmount;
-
-            $buyInfo['original_amount_fields_info']['original_extra_amount'] = FieldInfo::make(
-                fieldName: 'original_extra_amount',
-                textKey: 'sn-product::product.order_fields.original_extra_amount',
-                value: $extraAmount,
-                orderColumn: 2,
-            );
-            $buyInfo['amount_fields_info']['extra_amount'] = FieldInfo::make(
-                fieldName: 'extra_amount',
-                textKey: 'sn-product::product.order_fields.extra_amount',
-                value: $extraAmount,
-                orderColumn: 2,
-            );
-
             $buyInfo['extra_texts'] = $extraTexts;
-        }
 
+            $originalChildren[] = FeeLine::child($key, $extraAmount);
+            $extraChildren[] = FeeLine::child($key, $extraAmount);
+            $totalOriginalExtraAmount += $extraAmount;
+            $totalExtraAmount += $extraAmount;
+        }
+        unset($buyInfo);
         $rocket->setRelateItems($relateItems);
+
+        if ($extraChildren !== []) {
+            $rocket->addFee(FeeLine::original(
+                'original_extra_amount',
+                $totalOriginalExtraAmount,
+                labelKey: 'sn-product::product.order_fields.original_extra_amount',
+                orderColumn: 2,
+                children: $originalChildren,
+            ));
+            $rocket->addFee(FeeLine::relate(
+                'extra_amount',
+                $totalExtraAmount,
+                labelKey: 'sn-product::product.order_fields.extra_amount',
+                orderColumn: 2,
+                children: $extraChildren,
+            ));
+        }
 
         return $next($rocket);
     }

@@ -201,7 +201,7 @@ return [
         'extra_not_selectable' => '附加项不可用或已下架',
     ],
 
-    // 订单展示字段集（fields_infos 的 text/desc 存键，渲染侧 __() 求值）
+    // 订单展示字段集（fee 行的 label_key/desc_key 存键，渲染侧 __() 求值）
     'order_fields' => [
         'original_product_amount' => '商品原价总价',
         'product_amount' => '商品总价',
@@ -213,3 +213,4 @@ return [
     ],
 
 ];
+

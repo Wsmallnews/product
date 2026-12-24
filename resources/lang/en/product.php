@@ -201,7 +201,7 @@ return [
         'extra_not_selectable' => 'Extra is unavailable or off sale',
     ],
 
-    // Order display fields (keys stored in fields_infos text/desc, resolved via __() at render)
+    // Order display fields (keys stored in fee label_key/desc_key, resolved via __() at render)
     'order_fields' => [
         'original_product_amount' => 'Original product total',
         'product_amount' => 'Product total',
@@ -213,3 +213,4 @@ return [
     ],
 
 ];
+
