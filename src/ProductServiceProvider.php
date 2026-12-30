@@ -31,6 +31,8 @@ use Wsmallnews\Support\Features\Money\CurrencyResolver;
 use Wsmallnews\Support\Features\Money\Pricing\Priceable;
 use Wsmallnews\Support\Features\Money\Pricing\PriceField;
 use Wsmallnews\Support\Features\Money\Pricing\PriceGroup;
+use Wsmallnews\Support\Features\Permission\PermissionGroup;
+use Wsmallnews\Support\Features\Permission\PermissionRegistry;
 use Wsmallnews\Support\Features\Site\SiteRegistry;
 
 class ProductServiceProvider extends PackageServiceProvider
@@ -119,6 +121,36 @@ class ProductServiceProvider extends PackageServiceProvider
             'sn_product_extra' => ExtraModel::class,
             'sn_product_extra_item' => ExtraItemModel::class,
         ]);
+
+        $registry = $this->app->make(PermissionRegistry::class);
+
+        $registry->register(PermissionGroup::crud(
+            module: static::$name,
+            key: 'product',
+            label: fn (): string => __('sn-product::product.product_resource.plural_model_label'),
+            abilities: ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny', 'restore', 'restoreAny', 'forceDelete', 'forceDeleteAny', 'reorder'],
+        ));
+
+        $registry->register(PermissionGroup::crud(
+            module: static::$name,
+            key: 'extra',
+            label: fn (): string => __('sn-product::product.extra_resource.plural_model_label'),
+            abilities: ['viewAny', 'view', 'create', 'update', 'delete', 'deleteAny', 'restore', 'restoreAny', 'forceDelete', 'forceDeleteAny', 'reorder'],
+        ));
+
+        $registry->register(PermissionGroup::crud(
+            module: static::$name,
+            key: 'product_currency_pricing',
+            label: fn (): string => __('sn-product::product.currency_pricing.product_plural_model_label'),
+            abilities: ['viewAny', 'view', 'update'],
+        ));
+
+        $registry->register(PermissionGroup::crud(
+            module: static::$name,
+            key: 'extra_currency_pricing',
+            label: fn (): string => __('sn-product::product.currency_pricing.extra_plural_model_label'),
+            abilities: ['viewAny', 'view', 'update'],
+        ));
 
         // 注册 livewire 命名空间（自动发现 src/Livewire/ 下的组件：
         // sn-product::components.product.products / sn-product::components.product.product）

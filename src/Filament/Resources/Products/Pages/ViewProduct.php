@@ -23,8 +23,14 @@ class ViewProduct extends ViewRecord
 
     protected function getFooterWidgets(): array
     {
+        $dataSpace = static::getDataSpace();
+
         return [
-            ScheduledTasksWidget::make(),
+            ScheduledTasksWidget::make([
+                'site' => $dataSpace['site'],
+                'moduleId' => static::getModuleId(),
+                'partition' => $dataSpace['partition'],
+            ]),
         ];
     }
 }
