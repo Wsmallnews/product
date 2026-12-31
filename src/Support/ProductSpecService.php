@@ -452,7 +452,7 @@ class ProductSpecService
                 'spec_names' => $specs->pluck('name')->values()->all(),
                 // ImplodeCast 读出为数组，表单展示还原为「红,M」
                 'product_spec_text' => implode(',', (array) $variant->product_spec_text),
-                'image' => $variant->image,
+                'image' => $variant->image?->path,
                 'product_sn' => $variant->product_sn,
                 'price' => static::toDecimal($variant->price),
                 'stock' => $variant->stock,
@@ -517,7 +517,7 @@ class ProductSpecService
     }
 
     /**
-     * 上传字段归一化：FileUpload 的空 state 为数组形态，写库前转为路径字符串或 null。
+     * 上传字段归一化：MediaPicker storePath 为单值字符串，兼容历史数组形态，写库前转为路径字符串或 null。
      */
     protected static function normalizeImage(mixed $value): ?string
     {

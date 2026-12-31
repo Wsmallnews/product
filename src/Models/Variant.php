@@ -4,6 +4,7 @@ namespace Wsmallnews\Product\Models;
 
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Wsmallnews\Media\Casts\MediaCast;
 use Wsmallnews\Product\Enums\ProductSpecType;
 use Wsmallnews\Product\Enums\VariantStatus;
 use Wsmallnews\Support\Casts\ImplodeCast;
@@ -27,6 +28,7 @@ class Variant extends SupportModel
         'spec_type' => ProductSpecType::class,
         'price' => MoneyCast::class,
         'original_price' => MoneyCast::class,
+        'image' => MediaCast::class . ':path',
         'status' => VariantStatus::class,
     ];
 

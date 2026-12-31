@@ -27,8 +27,9 @@ class Product implements SummaryPipeInterface
             $buyInfo['relate_id'] = $product->id;
             $buyInfo['relate_title'] = $product->title;
             $buyInfo['relate_subtitle'] = $product->subtitle ?? '';
-            // 快照链路不变：变体图优先，回落到产品主图（media 值对象解析为 URL）
-            $buyInfo['relate_image'] = $currentVariant->image ?: $product->mainImageUrl();
+            // 快照只存图片路径（变体图优先，回落到产品主图），展示时再通过 media_url 解析，避免把域名固化进订单
+            $image = $currentVariant->image ?: $product->image;
+            $buyInfo['relate_image'] = (string) ($image?->path ?? '');
 
             // 属性集合 = 入参携带的属性（购物车加的小料等）+ 规格值（空值剔除）
             $buyInfo['relate_attributes'] = array_values(array_filter([

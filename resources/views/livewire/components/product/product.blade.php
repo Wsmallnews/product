@@ -111,7 +111,7 @@
                                         @click="toggleSpec({{ $parentSpec->id }}, {{ $child->id }})"
                                     >
                                         @if (filled($child->image))
-                                            <img src="{{ $child->image }}" alt="{{ $child->name }}" class="size-10 shrink-0 rounded-(--sn-radius-control) object-cover">
+                                            <img src="{{ media_url($child->image) }}" alt="{{ $child->name }}" class="size-10 shrink-0 rounded-(--sn-radius-control) object-cover">
                                         @else
                                             <span class="grid size-10 shrink-0 place-items-center rounded-(--sn-radius-control) sn-media-bg">
                                                 <x-filament::icon :icon="Heroicon::OutlinedPhoto" class="size-4 text-gray-400" aria-hidden="true" />
@@ -145,7 +145,7 @@
                                     >
                                         <span class="relative block">
                                             @if (filled($child->image))
-                                                <img src="{{ $child->image }}" alt="{{ $child->name }}" class="aspect-square w-full rounded-(--sn-radius-control) object-cover">
+                                                <img src="{{ media_url($child->image) }}" alt="{{ $child->name }}" class="aspect-square w-full rounded-(--sn-radius-control) object-cover">
                                             @else
                                                 <span class="grid aspect-square w-full place-items-center rounded-(--sn-radius-control) sn-media-bg">
                                                     <x-filament::icon :icon="Heroicon::OutlinedPhoto" class="size-6 text-gray-400" aria-hidden="true" />

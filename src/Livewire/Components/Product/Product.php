@@ -58,13 +58,13 @@ class Product extends Base
 
         // 轮播图：主图在前，轮播图在后（media 值对象经 MediaValue 解析 URL）
         $slides = [];
-        $mainImageUrl = $product->mainImageUrl();
+        $mainImageUrl = media_url($product->image);
 
         if ($mainImageUrl) {
             $slides[] = ['image' => $mainImageUrl];
         }
 
-        foreach ($product->galleryImageUrls() as $galleryUrl) {
+        foreach (media_urls($product->images->all()) as $galleryUrl) {
             $slides[] = ['image' => $galleryUrl];
         }
 
@@ -132,7 +132,7 @@ class Product extends Base
             ->purchasable()
             ->siteContext($this->partition())
             ->with([
-                // 主图/轮播从 image / images JSON 列经 MediaValue 解析，无需预加载媒体关系
+                // 主图/轮播从 image / images JSON 列经 MediaValue 解析，不查 sn_media
                 'content',
                 'specs.children',
                 'variants.specs',
@@ -140,9 +140,6 @@ class Product extends Base
             ]);
 
         $product = $query->findOrFail($this->id);
-
-        // 详情页轮播逐张取 URL：一次 whereIn 预热（私有盘/alt 反查全部命中缓存）
-        media_resolve([$product], ['image', 'images']);
 
         return $product;
     }
@@ -203,7 +200,7 @@ class Product extends Base
                 'children' => $parentSpec->children->map(fn ($child) => [
                     'id' => (int) $child->id,
                     'name' => (string) $child->name,
-                    'image' => $child->image ?: null,
+                    'image' => media_url($child->image),
                 ])->values()->all(),
             ])->values()->all(),
             'variants' => $saleableVariants->map(function (Variant $variant) use ($pricing, $currency, $product): array {
@@ -217,7 +214,7 @@ class Product extends Base
                     'price_parts' => sn_money()->formatParts($pricing->money($quote)),
                     'original_price_parts' => $quote?->originalPrice ? sn_money()->formatParts($quote->originalPrice) : null,
                     // 组合图：变体覆盖图优先（后台可精确指定），未指定由前端按「首个带图规格组选中值」推导
-                    'image' => $variant->image ?: null,
+                    'image' => media_url($variant->image),
                     // 非库存型商品不限量：stock 输出 null（前端低库存提示只对库存型生效）
                     'stock' => $product->stock_type === ProductStockType::Stock ? $variant->stock : null,
                 ];

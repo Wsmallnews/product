@@ -20,8 +20,7 @@ class Products extends Base
 
     public function render()
     {
-        // 内容型排序：order_column desc（新 = 大），与后台默认排序一致
-        // 主图从 image JSON 列经 MediaValue 解析（mainImageUrl），无需预加载媒体关系
+        // 主图从 image JSON 列经 MediaValue 解析（media_url），不查 sn_media
         $query = Utils::getProductModel()::query()
             ->siteContext($this->partition())
             ->up()
@@ -32,9 +31,6 @@ class Products extends Base
 
         $pagination = $this->snPaginate($query);
         $products = $pagination->items;
-
-        // 列表循环读主图：一次 whereIn 预热 path → media 缓存，渲染期零反查
-        media_resolve($products, ['image']);
 
         $pricing = app(Pricing::class);
 
